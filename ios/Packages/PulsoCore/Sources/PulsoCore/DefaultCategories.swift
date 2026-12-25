@@ -1,7 +1,7 @@
 /// Default categories (es-CO) seeded on first launch.
 ///
 /// IDs are stable strings and must never change: they are referenced by transactions,
-/// budgets and sync. Names, symbols and colors may be restyled freely.
+/// budgets and sync. Names, emoji and colors may be restyled freely.
 public enum DefaultCategories {
     public static let groceriesID: CategoryID = "default.mercado"
     public static let restaurantsID: CategoryID = "default.restaurantes"
@@ -16,44 +16,44 @@ public enum DefaultCategories {
     /// Fallback for uncategorized transactions.
     public static let otherID: CategoryID = "default.otros"
 
-    /// Category fills from the Phase 1 design spec (docs/design/SPEC.md §1.5). White glyphs sit on
-    /// them in both appearances. Change colors only here.
+    /// Pastel tints (docs/design/SPEC.md §2). The same tint is used in light and dark appearance,
+    /// always with dark ink text on top. Change colors only here.
     public enum Palette {
-        public static let groceries = "#2E8540"
-        public static let restaurants = "#D9480F"
-        public static let transport = "#1C6DD0"
-        public static let home = "#8B5E34"
-        public static let utilities = "#B7791F"
-        public static let health = "#D6336C"
-        public static let entertainment = "#7048E8"
-        public static let shopping = "#9C36B5"
-        public static let education = "#0B7285"
-        public static let transfers = "#7A828A"
-        public static let other = "#6C757D"
+        public static let groceries = "#E1F294"
+        public static let restaurants = "#FDDBB5"
+        public static let transport = "#FFD5D6"
+        public static let home = "#EFE1C6"
+        public static let utilities = "#FEF3D3"
+        public static let health = "#FFCFC4"
+        public static let entertainment = "#CBCAC6"
+        public static let shopping = "#FED2DF"
+        public static let education = "#CBE7FF"
+        public static let transfers = "#CDEFD8"
+        public static let other = "#E4DCF8"
         /// Extra swatch for custom categories only.
-        public static let mint = "#099268"
+        public static let sky = "#C2EDFD"
     }
 
     /// All defaults in display order.
     public static let all: [SpendingCategory] = [
-        make(groceriesID, "Mercado", "cart.fill", Palette.groceries, 0),
-        make(restaurantsID, "Restaurantes", "fork.knife", Palette.restaurants, 1),
-        make(transportID, "Transporte", "bus.fill", Palette.transport, 2),
-        make(homeID, "Hogar", "house.fill", Palette.home, 3),
-        make(utilitiesID, "Servicios", "bolt.fill", Palette.utilities, 4),
-        make(healthID, "Salud", "cross.case.fill", Palette.health, 5),
-        make(entertainmentID, "Entretenimiento", "popcorn.fill", Palette.entertainment, 6),
-        make(shoppingID, "Compras", "bag.fill", Palette.shopping, 7),
-        make(educationID, "Educación", "book.fill", Palette.education, 8),
-        make(transfersID, "Transferencias", "arrow.left.arrow.right", Palette.transfers, 9),
-        make(otherID, "Otros", "square.grid.2x2.fill", Palette.other, 10),
+        make(groceriesID, "Mercado", "🥑", Palette.groceries, 0),
+        make(restaurantsID, "Restaurantes", "🍔", Palette.restaurants, 1),
+        make(transportID, "Transporte", "🚗", Palette.transport, 2),
+        make(homeID, "Hogar", "🏠", Palette.home, 3),
+        make(utilitiesID, "Servicios", "💡", Palette.utilities, 4),
+        make(healthID, "Salud", "💊", Palette.health, 5),
+        make(entertainmentID, "Entretenimiento", "🎮", Palette.entertainment, 6),
+        make(shoppingID, "Compras", "🛍️", Palette.shopping, 7),
+        make(educationID, "Educación", "📚", Palette.education, 8),
+        make(transfersID, "Transferencias", "💸", Palette.transfers, 9),
+        make(otherID, "Otros", "📦", Palette.other, 10),
     ]
 
     public static func category(for id: CategoryID) -> SpendingCategory? {
         all.first { $0.id == id }
     }
 
-    private static func make(_ id: CategoryID, _ name: String, _ symbol: String, _ color: String, _ order: Int) -> SpendingCategory {
-        SpendingCategory(id: id, name: name, symbolName: symbol, colorHex: color, isDefault: true, isHidden: false, sortOrder: order)
+    private static func make(_ id: CategoryID, _ name: String, _ emoji: String, _ color: String, _ order: Int) -> SpendingCategory {
+        SpendingCategory(id: id, name: name, emoji: emoji, colorHex: color, isDefault: true, isHidden: false, sortOrder: order)
     }
 }

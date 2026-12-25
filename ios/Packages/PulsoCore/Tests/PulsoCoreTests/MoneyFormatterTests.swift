@@ -118,4 +118,30 @@ struct KeypadParsingTests {
         let money = Money(minorUnits: minor)
         #expect(try MoneyFormatter.parseKeypadInput(MoneyFormatter.string(money)) == money)
     }
+
+    @Test func listAndHeroFormats() {
+        #expect(MoneyFormatter.spacedString(cop(70_000)) == "$\u{00A0}70.000")
+        #expect(MoneyFormatter.spacedString(cop(-24_600)) == "-$\u{00A0}24.600")
+        #expect(MoneyFormatter.spacedString(Money(minorUnits: -2_460_050)) == "-$\u{00A0}24.600,50")
+        #expect(MoneyFormatter.numberString(cop(3_646_350)) == "3.646.350")
+        #expect(MoneyFormatter.numberString(cop(-3_646_350)) == "-3.646.350")
+        #expect(MoneyFormatter.numberString(.zero()) == "0")
+    }
+
+    @Test(arguments: [
+        (0, "0"), (950, "950"), (999, "999"), (1_000, "1k"), (1_499, "1k"), (1_500, "2k"), (829_000, "829k"),
+        (999_499, "999k"), (999_500, "1M"), (1_000_000, "1M"), (1_004_999, "1M"), (1_005_000, "1,01M"),
+        (1_100_000, "1,1M"), (1_160_000, "1,16M"), (9_994_999, "9,99M"), (9_995_000, "10M"), (12_340_000, "12,3M"),
+        (99_949_999, "99,9M"), (99_950_000, "100M"), (1_250_400_000, "1.250M"), (-829_000, "-829k"), (-1_160_000, "-1,16M"),
+    ] as [(Int64, String)])
+    func bar(pesos: Int64, expected: String) {
+        #expect(MoneyFormatter.barString(cop(pesos)) == expected)
+    }
+
+    @Test func barRoundsCentsAndSurvivesExtremes() {
+        #expect(MoneyFormatter.barString(Money(minorUnits: 99_950)) == "1k")
+        #expect(MoneyFormatter.barString(Money(minorUnits: -49)) == "0")
+        #expect(MoneyFormatter.barString(Money(minorUnits: .max)) == "92.233.720.369M")
+        #expect(MoneyFormatter.barString(Money(minorUnits: .min)) == "-92.233.720.369M")
+    }
 }

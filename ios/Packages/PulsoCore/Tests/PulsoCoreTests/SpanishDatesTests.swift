@@ -49,4 +49,10 @@ struct SpanishDatesTests {
         #expect(CalendarDay(containing: utc).day == 27)
         #expect(CalendarDay(containing: bogota(2026, 11, 30)).adding(days: 1) == CalendarDay(containing: bogota(2026, 12, 1)))
     }
+
+    @Test func pillFormats() {
+        #expect(SpanishDates.numericDay(CalendarDay(containing: bogota(2026, 7, 5))) == "5/07/26")
+        #expect(SpanishDates.numericDay(CalendarDay(containing: bogota(2009, 12, 25))) == "25/12/09")
+        #expect(SpanishDates.mediumDay(CalendarDay(containing: bogota(2026, 12, 25))) == "25 dic 2026")
+    }
 }

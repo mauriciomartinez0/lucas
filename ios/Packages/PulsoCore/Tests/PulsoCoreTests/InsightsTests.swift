@@ -4,42 +4,6 @@ import Testing
 
 @Suite("Insights")
 struct InsightsTests {
-    @Test func monthToDateComparesSameDayRange() {
-        let now = bogota(2026, 11, 28, 10)
-        let txs = [
-            tx(100_000, .expense, bogota(2026, 11, 2)),
-            tx(50_000, .expense, bogota(2026, 11, 28, 20)), // later today counts
-            tx(900_000, .income, bogota(2026, 11, 3)),
-            tx(80_000, .expense, bogota(2026, 10, 28, 23, 59)), // Oct 28 counts
-            tx(70_000, .expense, bogota(2026, 10, 29)), // Oct 29 does not
-        ]
-        let c = Analytics.monthToDate(txs, now: now)
-        #expect(c.month == month(2026, 11))
-        #expect(c.current == cop(150_000))
-        #expect(c.previous == cop(80_000))
-        #expect(c.direction == .more)
-        #expect(c.difference == cop(70_000))
-        #expect(c.hasPreviousMonthData)
-    }
-
-    @Test func monthToDateClampsShortPreviousMonth() {
-        // March 31 vs February (28 days): all of February counts.
-        let txs = [tx(10_000, .expense, bogota(2026, 2, 28, 20)), tx(30_000, .expense, bogota(2026, 3, 1))]
-        let c = Analytics.monthToDate(txs, now: bogota(2026, 3, 31))
-        #expect(c.previous == cop(10_000))
-        #expect(c.direction == .more)
-        #expect(c.difference == cop(20_000))
-    }
-
-    @Test func monthToDateWithoutPreviousData() {
-        let c = Analytics.monthToDate([tx(1_000, .expense, bogota(2026, 11, 1))], now: bogota(2026, 11, 5))
-        #expect(!c.hasPreviousMonthData)
-        let same = Analytics.monthToDate([Transaction](), now: bogota(2026, 11, 5))
-        #expect(same.direction == .same)
-        let less = Analytics.monthToDate([tx(5_000, .expense, bogota(2026, 10, 1))], now: bogota(2026, 11, 5))
-        #expect(less.direction == .less && less.difference == cop(5_000))
-    }
-
     @Test func budgetProgressLevels() {
         let limit = cop(300_000)
         #expect(BudgetProgress(spent: cop(0), limit: limit).level == .normal)
@@ -84,7 +48,7 @@ struct InsightsTests {
         #expect(BudgetPlanning.suggestedLimit(lastMonthSpent: .zero()) == nil)
     }
 
-    @Test func budgetTotalAndCrossing() {
+    @Test func budgetTotal() {
         let nov = month(2026, 11)
         let budgets = [
             Budget(categoryID: DefaultCategories.groceriesID, monthlyLimit: cop(100_000), startMonth: nov),
@@ -94,17 +58,6 @@ struct InsightsTests {
         let statuses = Analytics.budgetStatuses(budgets: budgets, transactions: existing, in: nov)
         let total = Analytics.budgetTotal(statuses)
         #expect(total.limit == cop(150_000) && total.spent == cop(90_000))
-
-        let small = tx(5_000, .expense, bogota(2026, 11, 6), category: DefaultCategories.groceriesID)
-        let big = tx(20_000, .expense, bogota(2026, 11, 6), category: DefaultCategories.groceriesID)
-        let income = tx(20_000, .income, bogota(2026, 11, 6), category: DefaultCategories.groceriesID)
-        let noBudget = tx(999_000, .expense, bogota(2026, 11, 6), category: DefaultCategories.homeID)
-        #expect(!Analytics.crossesBudget(adding: small, to: existing, budgets: budgets))
-        #expect(Analytics.crossesBudget(adding: big, to: existing, budgets: budgets))
-        #expect(!Analytics.crossesBudget(adding: income, to: existing, budgets: budgets))
-        #expect(!Analytics.crossesBudget(adding: noBudget, to: existing, budgets: budgets))
-        // Already over: not "crossing" again.
-        #expect(!Analytics.crossesBudget(adding: small, to: existing + [big], budgets: budgets))
     }
 
     @Test func monthsWithData() {

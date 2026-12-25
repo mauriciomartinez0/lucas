@@ -83,7 +83,7 @@ public struct Money: Sendable, Hashable, Codable {
 
     /// Saturating addition for aggregates. Clamps at `Int64.min/max` instead of trapping.
     /// Unreachable with amounts that passed `ManualEntryDraft.validate`; used by `Analytics`.
-    func saturatingAdding(_ other: Money) -> Money {
+    public func saturatingAdding(_ other: Money) -> Money {
         precondition(currency == other.currency, "saturatingAdding requires the same currency")
         let (value, overflow) = minorUnits.addingReportingOverflow(other.minorUnits)
         if !overflow { return Money(minorUnits: value, currency: currency) }
@@ -91,7 +91,7 @@ public struct Money: Sendable, Hashable, Codable {
     }
 
     /// Saturating subtraction; see `saturatingAdding`.
-    func saturatingSubtracting(_ other: Money) -> Money {
+    public func saturatingSubtracting(_ other: Money) -> Money {
         precondition(currency == other.currency, "saturatingSubtracting requires the same currency")
         let (value, overflow) = minorUnits.subtractingReportingOverflow(other.minorUnits)
         if !overflow { return Money(minorUnits: value, currency: currency) }

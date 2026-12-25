@@ -1,3 +1,5 @@
+import Foundation
+
 /// Deterministic es-CO money formatting and keypad parsing (ADR-0009).
 ///
 /// Does not use Foundation locale data, so output is identical on iOS, macOS and Linux.
@@ -39,6 +41,34 @@ public enum MoneyFormatter {
             if thousands.integer < 1_000 { return prefix + thousands.text + " mil" }
         }
         return prefix + scaled(pesos, unit: 1_000_000).text + " M"
+    }
+
+    /// "$ 70.000", "-$ 24.600,50": the list format, with a no-break space after the symbol.
+    public static func spacedString(_ money: Money) -> String {
+        string(money).replacingOccurrences(of: "$", with: "$\u{00A0}")
+    }
+
+    /// "3.646.350": the amount without symbol, for the large total (the symbol is drawn apart).
+    public static func numberString(_ money: Money) -> String {
+        string(money).replacingOccurrences(of: "$", with: "")
+    }
+
+    /// Bar labels: "950", "829k", "1,16M", "12,3M", "1.250M" (three significant digits for millions).
+    public static func barString(_ money: Money) -> String {
+        let per = UInt64(money.currency.minorUnitsPerMajor)
+        let pesos = (money.minorUnits.magnitude + per / 2) / per
+        let sign = money.minorUnits < 0 && pesos > 0 ? "-" : ""
+        if pesos < 1_000 { return sign + String(pesos) }
+        let thousands = (pesos + 500) / 1_000
+        if thousands < 1_000 { return sign + "\(thousands)k" }
+        // Decimals that keep three significant digits.
+        let (decimals, unit): (Int, UInt64) = pesos < 9_995_000 ? (2, 10_000) : pesos < 99_950_000 ? (1, 100_000) : (0, 1_000_000)
+        let value = (pesos + unit / 2) / unit
+        guard decimals > 0 else { return sign + grouped(value) + "M" }
+        let scale: UInt64 = decimals == 2 ? 100 : 10
+        var fraction = padded(value % scale, digits: decimals)
+        while fraction.last == "0" { fraction.removeLast() }
+        return sign + grouped(value / scale) + (fraction.isEmpty ? "" : "," + fraction) + "M"
     }
 
     /// `value / unit` with one decimal when below 10, else an integer; rounding half up.

@@ -37,6 +37,10 @@ public enum TransactionSource: String, Sendable, Hashable, Codable, CaseIterable
     case share
     case email
     case statement
+    /// Dictated in the voice screen.
+    case voice
+    /// Created from a recurring rule.
+    case recurring
 }
 
 public enum TransactionStatus: String, Sendable, Hashable, Codable, CaseIterable {
@@ -62,8 +66,12 @@ public struct Transaction: Sendable, Hashable, Codable, Identifiable {
     public var cardLast4: String?
     /// Placeholder for the opt-in encrypted raw message (ADR assumptions #11). Encryption lives in the app.
     public var rawTextEncrypted: Data?
-    /// Stable ID in the source system (for example "gmail:<id>"), so nothing is imported twice.
+    /// Stable ID in the source system, so nothing is stored twice. Recurring movements use
+    /// `Recurrence.externalID(ruleID:day:)`.
     public var externalID: String?
+    /// Normalized with `Tags.normalize` ("cine", without "#"), in the order the user typed them.
+    public var tags: [String]
+    public var listID: ListID
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -80,6 +88,8 @@ public struct Transaction: Sendable, Hashable, Codable, Identifiable {
         cardLast4: String? = nil,
         rawTextEncrypted: Data? = nil,
         externalID: String? = nil,
+        tags: [String] = [],
+        listID: ListID = .personal,
         createdAt: Date? = nil,
         updatedAt: Date? = nil
     ) {
@@ -95,6 +105,8 @@ public struct Transaction: Sendable, Hashable, Codable, Identifiable {
         self.cardLast4 = cardLast4
         self.rawTextEncrypted = rawTextEncrypted
         self.externalID = externalID
+        self.tags = tags
+        self.listID = listID
         self.createdAt = createdAt ?? date
         self.updatedAt = updatedAt ?? createdAt ?? date
     }
@@ -103,9 +115,9 @@ public struct Transaction: Sendable, Hashable, Codable, Identifiable {
 public struct SpendingCategory: Sendable, Hashable, Codable, Identifiable {
     public var id: CategoryID
     public var name: String
-    /// SF Symbol name, stored as a plain string.
-    public var symbolName: String
-    /// "#RRGGBB".
+    /// A single emoji.
+    public var emoji: String
+    /// Pastel tint, "#RRGGBB". Dark ink text is always readable on it.
     public var colorHex: String
     public var isDefault: Bool
     public var isHidden: Bool
@@ -114,7 +126,7 @@ public struct SpendingCategory: Sendable, Hashable, Codable, Identifiable {
     public init(
         id: CategoryID,
         name: String,
-        symbolName: String,
+        emoji: String,
         colorHex: String,
         isDefault: Bool = false,
         isHidden: Bool = false,
@@ -122,7 +134,7 @@ public struct SpendingCategory: Sendable, Hashable, Codable, Identifiable {
     ) {
         self.id = id
         self.name = name
-        self.symbolName = symbolName
+        self.emoji = emoji
         self.colorHex = colorHex
         self.isDefault = isDefault
         self.isHidden = isHidden
@@ -137,11 +149,20 @@ public struct Budget: Sendable, Hashable, Codable, Identifiable {
     public var categoryID: CategoryID
     public var monthlyLimit: Money
     public var startMonth: Month
+    /// Each list has its own budgets. `Analytics` does not look at lists: pass one list's budgets.
+    public var listID: ListID
 
-    public init(id: UUID = UUID(), categoryID: CategoryID, monthlyLimit: Money, startMonth: Month) {
+    public init(
+        id: UUID = UUID(),
+        categoryID: CategoryID,
+        monthlyLimit: Money,
+        startMonth: Month,
+        listID: ListID = .personal
+    ) {
         self.id = id
         self.categoryID = categoryID
         self.monthlyLimit = monthlyLimit
         self.startMonth = startMonth
+        self.listID = listID
     }
 }

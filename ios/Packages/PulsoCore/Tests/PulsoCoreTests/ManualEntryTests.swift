@@ -62,7 +62,16 @@ struct ManualEntryTests {
         #expect(t.source == .manual && t.status == .confirmed)
         #expect(t.categoryID == DefaultCategories.groceriesID)
         #expect(t.createdAt == now && t.updatedAt == now)
+        #expect(t.tags.isEmpty && t.listID == .personal)
         #expect(draft(.zero()).makeTransaction(now: now) == nil)
+
+        var tagged = draft()
+        tagged.tags = ["#Cine", "cine", "  "]
+        tagged.listID = .newCustom()
+        let voice = try #require(tagged.makeTransaction(source: .voice, now: now))
+        #expect(voice.tags == ["cine"])
+        #expect(voice.listID == tagged.listID)
+        #expect(voice.source == .voice)
     }
 
     @Test func messages() {

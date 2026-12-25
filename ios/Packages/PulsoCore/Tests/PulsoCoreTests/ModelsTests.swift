@@ -29,7 +29,7 @@ struct ModelsTests {
             #expect(category.isDefault)
             #expect(!category.isHidden)
             #expect(category.sortOrder == index)
-            #expect(!category.symbolName.isEmpty)
+            #expect(CategoryStyleOptions.singleEmoji(in: category.emoji) == category.emoji)
             #expect(Self.isHexColor(category.colorHex))
         }
         #expect(DefaultCategories.category(for: DefaultCategories.otherID)?.name == "Otros")
@@ -38,13 +38,10 @@ struct ModelsTests {
 
     @Test func defaultCategoryStyleMatchesDesignSpec() {
         #expect(DefaultCategories.all.map(\.colorHex) == [
-            "#2E8540", "#D9480F", "#1C6DD0", "#8B5E34", "#B7791F", "#D6336C",
-            "#7048E8", "#9C36B5", "#0B7285", "#7A828A", "#6C757D",
+            "#E1F294", "#FDDBB5", "#FFD5D6", "#EFE1C6", "#FEF3D3", "#FFCFC4",
+            "#CBCAC6", "#FED2DF", "#CBE7FF", "#CDEFD8", "#E4DCF8",
         ])
-        #expect(DefaultCategories.all.map(\.symbolName) == [
-            "cart.fill", "fork.knife", "bus.fill", "house.fill", "bolt.fill", "cross.case.fill",
-            "popcorn.fill", "bag.fill", "book.fill", "arrow.left.arrow.right", "square.grid.2x2.fill",
-        ])
+        #expect(DefaultCategories.all.map(\.emoji) == ["🥑", "🍔", "🚗", "🏠", "💡", "💊", "🎮", "🛍️", "📚", "💸", "📦"])
     }
 
     @Test func customCategoryIDsDoNotCollideWithDefaults() {
@@ -68,6 +65,7 @@ struct ModelsTests {
         #expect(t.categoryID == DefaultCategories.otherID)
         #expect(t.createdAt == date && t.updatedAt == date)
         #expect(t.rawTextEncrypted == nil && t.cardLast4 == nil)
+        #expect(t.tags.isEmpty && t.listID == .personal)
 
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -76,19 +74,21 @@ struct ModelsTests {
         let full = Transaction(
             amount: cop(1), kind: .income, date: date, merchant: "Éxito", note: "n",
             categoryID: DefaultCategories.groceriesID, source: .message, status: .needsReview,
-            cardLast4: "1234", rawTextEncrypted: Data([1, 2, 3]), createdAt: date, updatedAt: date.addingTimeInterval(5)
+            cardLast4: "1234", rawTextEncrypted: Data([1, 2, 3]), externalID: "x",
+            tags: ["cine"], listID: .newCustom(), createdAt: date, updatedAt: date.addingTimeInterval(5)
         )
         #expect(try decoder.decode(Transaction.self, from: encoder.encode(full)) == full)
     }
 
     @Test func enumRawValuesAreStable() {
         #expect(TransactionKind.allCases.map(\.rawValue) == ["expense", "income"])
-        #expect(TransactionSource.allCases.map(\.rawValue) == ["manual", "message", "wallet", "share", "email", "statement"])
+        #expect(TransactionSource.allCases.map(\.rawValue) == ["manual", "message", "wallet", "share", "email", "statement", "voice", "recurring"])
+        #expect(RecurrenceFrequency.allCases.map(\.rawValue) == ["weekly", "biweekly", "monthly", "yearly"])
         #expect(TransactionStatus.allCases.map(\.rawValue) == ["confirmed", "needsReview"])
     }
 
     @Test func budgetCodable() throws {
-        let budget = Budget(categoryID: DefaultCategories.groceriesID, monthlyLimit: cop(800_000), startMonth: month(2026, 11))
+        let budget = Budget(categoryID: DefaultCategories.groceriesID, monthlyLimit: cop(800_000), startMonth: month(2026, 11), listID: .newCustom())
         #expect(try JSONDecoder().decode(Budget.self, from: JSONEncoder().encode(budget)) == budget)
     }
 

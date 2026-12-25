@@ -75,6 +75,13 @@ public struct CalendarDay: Sendable, Hashable, Codable, Comparable {
     public let month: Int
     public let day: Int
 
+    /// The caller makes sure the day exists.
+    init(year: Int, month: Int, day: Int) {
+        self.year = year
+        self.month = month
+        self.day = day
+    }
+
     public init(containing date: Date, timeZone: TimeZone = .bogota) {
         let parts = Calendar.gregorian(timeZone).dateComponents([.year, .month, .day], from: date)
         self.year = parts.year!

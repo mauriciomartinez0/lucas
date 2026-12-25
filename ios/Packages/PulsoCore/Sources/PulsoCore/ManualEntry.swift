@@ -50,6 +50,8 @@ public struct ManualEntryDraft: Sendable, Hashable {
     public var merchant: String?
     public var note: String?
     public var categoryID: CategoryID
+    public var tags: [String]
+    public var listID: ListID
 
     public init(
         amount: Money,
@@ -57,7 +59,9 @@ public struct ManualEntryDraft: Sendable, Hashable {
         date: Date,
         merchant: String? = nil,
         note: String? = nil,
-        categoryID: CategoryID = DefaultCategories.otherID
+        categoryID: CategoryID = DefaultCategories.otherID,
+        tags: [String] = [],
+        listID: ListID = .personal
     ) {
         self.amount = amount
         self.kind = kind
@@ -65,6 +69,8 @@ public struct ManualEntryDraft: Sendable, Hashable {
         self.merchant = merchant
         self.note = note
         self.categoryID = categoryID
+        self.tags = tags
+        self.listID = listID
     }
 
     /// Merchant trimmed; `nil` if blank.
@@ -93,8 +99,8 @@ public struct ManualEntryDraft: Sendable, Hashable {
         return errors
     }
 
-    /// A confirmed manual `Transaction`, or `nil` if `validate(now:)` reports errors.
-    public func makeTransaction(id: UUID = UUID(), now: Date) -> Transaction? {
+    /// A confirmed `Transaction`, or `nil` if `validate(now:)` reports errors.
+    public func makeTransaction(id: UUID = UUID(), source: TransactionSource = .manual, now: Date) -> Transaction? {
         guard validate(now: now).isEmpty else { return nil }
         return Transaction(
             id: id,
@@ -104,8 +110,10 @@ public struct ManualEntryDraft: Sendable, Hashable {
             merchant: normalizedMerchant,
             note: normalizedNote,
             categoryID: categoryID,
-            source: .manual,
+            source: source,
             status: .confirmed,
+            tags: Tags.normalized(tags),
+            listID: listID,
             createdAt: now,
             updatedAt: now
         )

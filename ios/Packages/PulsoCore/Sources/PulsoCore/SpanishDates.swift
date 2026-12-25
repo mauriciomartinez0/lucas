@@ -51,6 +51,17 @@ public enum SpanishDates {
         return text
     }
 
+    /// "5/07/26": the date pill of the home list.
+    public static func numericDay(_ day: CalendarDay) -> String {
+        func twoDigits(_ value: Int) -> String { value < 10 ? "0\(value)" : "\(value)" }
+        return "\(day.day)/" + twoDigits(day.month) + "/" + twoDigits(day.year % 100)
+    }
+
+    /// "25 dic 2026": the date chip of the entry screen.
+    public static func mediumDay(_ day: CalendarDay) -> String {
+        "\(day.day) " + shortMonthName(day.month) + " \(day.year)"
+    }
+
     /// 12-hour time as written in Colombia: "2:15 p. m.", "9:05 a. m.", "12:00 p. m." (noon).
     public static func time(_ date: Date, timeZone: TimeZone = .bogota) -> String {
         let parts = Calendar.gregorian(timeZone).dateComponents([.hour, .minute], from: date)

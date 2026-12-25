@@ -1,14 +1,9 @@
-// Single source of truth for the app's name and versions.
-APP_NAME = Pulso
-MARKETING_VERSION = 0.1.0
+// Single source of truth for the app's name and versions. Texts in the app read the name from here
+// (Brand.name); bundle IDs, the App Group and the pulso:// scheme do not depend on it.
+APP_NAME = Lucas
+MARKETING_VERSION = 0.2.0
 CURRENT_PROJECT_VERSION = 1
 
 SWIFT_VERSION = 6.0
 IPHONEOS_DEPLOYMENT_TARGET = 17.0
 TARGETED_DEVICE_FAMILY = 1
-
-// Google OAuth client for the Gmail connection (docs/GMAIL-SETUP.md). Empty means "No configurado".
-// Config/Google.xcconfig is not in git; it sets both values. CI writes it from a repository variable.
-GOOGLE_IOS_CLIENT_ID =
-GOOGLE_REVERSED_CLIENT_ID = com.mauromm.pulso.oauth-not-configured
-#include? "Google.xcconfig"

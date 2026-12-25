@@ -1,425 +1,295 @@
-import Combine
 import PulsoCore
 import SwiftData
 import SwiftUI
 
-/// Inicio (design spec §4.1).
+/// The home screen (docs/design/SPEC.md §3.1): total, category bars and movements of one list and month.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(ToastCenter.self) private var toasts
+    @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(Preferences.isAdvancedKey) private var isAdvanced = false
 
     @Query(filter: RecordQueries.activeTransactions, sort: \TransactionRecord.date, order: .reverse)
     private var records: [TransactionRecord]
     @Query(sort: \CategoryRecord.sortOrder) private var categoryRecords: [CategoryRecord]
     @Query(filter: RecordQueries.activeBudgets) private var budgetRecords: [BudgetRecord]
-    @Environment(\.modelContext) private var context
-    @Environment(\.scenePhase) private var scenePhase
-    /// Counted with `fetchCount` instead of a `@Query` so the badge never loads the rows.
-    @State private var pendingCount = 0
+    @Query(sort: \ListRecord.sortOrder) private var listRecords: [ListRecord]
 
-    @State private var selectedRecord: TransactionRecord?
-    @State private var isCreatingBudget = false
-    @State private var isReviewPresented = false
+    /// Which bars the chart shows (advanced mode).
+    @State private var kind: TransactionKind = .expense
+    @State private var selectedCategory: CategoryID?
+    @State private var search = HomeSearch.initial
 
     var body: some View {
-        let now = Date.now
-        let transactions = records.map(\.value)
-        let categories = CategoryLookup(categoryRecords.map(\.value))
-        let month = Month(containing: now)
-
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.Space.xl) {
-                    hero(transactions: transactions, now: now)
-                    if transactions.isEmpty {
-                        Card {
-                            EmptyState(
-                                symbol: "sparkles",
-                                title: "Empieza registrando un gasto",
-                                message: "Toca + para agregar tu primer movimiento. Pronto podrás registrarlos automáticamente desde los mensajes de tu banco.",
-                                actionTitle: "Agregar gasto",
-                                action: { app.isEntryPresented = true }
-                            )
-                        }
-                    } else {
-                        budgetsCard(transactions: transactions, categories: categories, month: month)
-                        topCategoriesCard(transactions: transactions, categories: categories, month: month)
-                        recentCard(records: Array(records.prefix(5)), categories: categories, now: now)
-                    }
-                }
-                .padding(.horizontal, Theme.Space.l)
-                .padding(.top, Theme.Space.s)
-                .padding(.bottom, Theme.Size.fabClearance)
-            }
-            .background(Theme.screenBackground)
-            .navigationTitle("Inicio")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    reviewBadge(count: pendingCount + transactions.filter { $0.status == .needsReview }.count)
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if toasts.current == nil {
-                    FloatingAddButton { app.isEntryPresented = true }
-                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
-                }
-            }
-            .animation(.easeInOut(duration: 0.15), value: toasts.current == nil)
-            .toastHost()
-            .sheet(item: $selectedRecord) { record in
-                TransactionDetailSheet(record: record)
-            }
-            .sheet(isPresented: $isCreatingBudget) {
-                BudgetEditorSheet(mode: .create(nil))
-            }
-            .sheet(isPresented: $isReviewPresented, onDismiss: refreshPendingCount) {
-                ReviewQueueSheet()
-            }
-            .onAppear(perform: refreshPendingCount)
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { refreshPendingCount() }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
-                refreshPendingCount()
-            }
-        }
-    }
-
-    private func refreshPendingCount() {
-        pendingCount = (try? context.fetchCount(FetchDescriptor<PendingMessage>())) ?? 0
-    }
-
-    // MARK: Hero
-
-    @ViewBuilder
-    private func hero(transactions: [CoreTransaction], now: Date) -> some View {
-        let comparison = Analytics.monthToDate(transactions, now: now)
-        let totals = Analytics.totals(transactions, in: comparison.month)
-        let monthName = SpanishDates.monthName(comparison.month.month)
-
-        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            Text("Gastado en \(monthName)")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            MoneyText(amount: totals.spent, kind: .neutral, style: .hero)
-                .contentTransition(reduceMotion ? .identity : .numericText())
-                .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: totals.spent)
-            if !transactions.isEmpty {
-                deltaLine(comparison, spentThisMonth: totals.spent)
-                    .font(Theme.Fonts.moneyCaption)
-                    .foregroundStyle(.secondary)
-            }
-            if totals.income.isPositive {
-                HStack(spacing: Theme.Space.xs) {
-                    Text("Ingresos:")
-                    MoneyText(amount: totals.income, kind: .income, style: .caption)
-                }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: heroAccessibility(comparison, totals: totals, monthName: monthName, hasData: !transactions.isEmpty)))
-    }
-
-    @ViewBuilder
-    private func deltaLine(_ c: MonthToDateComparison, spentThisMonth: Money) -> some View {
-        if spentThisMonth.isZero {
-            Text("Sin gastos este mes todavía")
-        } else if !c.hasPreviousMonthData {
-            Text("Primer mes con Pulso")
-        } else {
-            switch c.direction {
-            case .same:
-                Text("Igual que el mes pasado")
-            case .more:
-                Label {
-                    Text("\(MoneyText.text(c.difference)) más que el mes pasado")
-                } icon: {
-                    Image(systemName: "arrow.up.right")
-                }
-            case .less:
-                Label {
-                    Text("\(MoneyText.text(c.difference)) menos que el mes pasado")
-                } icon: {
-                    Image(systemName: "arrow.down.right")
-                }
-            }
-        }
-    }
-
-    private func heroAccessibility(_ c: MonthToDateComparison, totals: MonthTotals, monthName: String, hasData: Bool) -> String {
-        var text = String(localized: "Gastado en \(monthName), \(MoneyFormatter.spokenString(totals.spent)).")
-        guard hasData else { return text }
-        let difference = MoneyFormatter.spokenString(c.difference)
-        if totals.spent.isZero {
-            text += " " + String(localized: "Sin gastos este mes todavía")
-        } else if !c.hasPreviousMonthData {
-            text += " " + String(localized: "Primer mes con Pulso")
-        } else {
-            switch c.direction {
-            case .same: text += " " + String(localized: "Igual que el mes pasado")
-            case .more: text += " " + String(localized: "\(difference) más que el mes pasado.")
-            case .less: text += " " + String(localized: "\(difference) menos que el mes pasado.")
-            }
-        }
-        if totals.income.isPositive {
-            text += " " + String(localized: "Ingresos: \(MoneyFormatter.spokenString(totals.income)).")
-        }
-        return text
-    }
-
-    // MARK: Budgets card
-
-    @ViewBuilder
-    private func budgetsCard(transactions: [CoreTransaction], categories: CategoryLookup, month: Month) -> some View {
-        let statuses = Analytics.budgetStatuses(
-            budgets: budgetRecords.compactMap(\.value),
-            transactions: transactions,
-            in: month
-        )
-        Card {
-            if statuses.isEmpty {
-                Text("Define un presupuesto para saber cuánto te queda.")
-                    .font(.subheadline)
-                Button("Crear presupuesto") { isCreatingBudget = true }
-                    .frame(minHeight: Theme.Size.minTarget)
-            } else {
-                HStack {
-                    Text("Presupuestos").font(.headline)
-                    Spacer()
-                    Button("Ver todos") { app.selectedTab = .budgets }
-                        .frame(minHeight: Theme.Size.minTarget)
-                }
-                let total = Analytics.budgetTotal(statuses)
-                BudgetProgressRow(
-                    title: String(localized: "Total del mes"),
-                    spent: total.spent,
-                    limit: total.limit,
-                    style: .compact,
-                    showsLimitInStatus: true
-                )
-                let top = statuses.sorted { a, b in
-                    if a.isOver != b.isOver { return a.isOver }
-                    return a.progress.percent > b.progress.percent
-                }.prefix(2)
-                ForEach(Array(top), id: \.budget.id) { status in
-                    let category = categories[status.budget.categoryID]
-                    Divider()
-                    BudgetProgressRow(
-                        title: category.name,
-                        symbol: category.symbolName,
-                        color: Theme.categoryColor(hex: category.colorHex),
-                        spent: status.spent,
-                        limit: status.budget.monthlyLimit,
-                        style: .compact
+        let content = makeContent()
+        ScrollView {
+            VStack(spacing: 0) {
+                HomeTotal(content: content, kind: $kind, showCurrentMonth: showCurrentMonth)
+                if content.showsBars {
+                    HomeChart(
+                        bars: content.bars,
+                        categories: content.categories,
+                        isColored: isAdvanced,
+                        selection: content.category,
+                        onTap: toggleCategory
                     )
+                    .padding(.top, 20)
+                    .transition(.opacity)
+                }
+                if content.groups.isEmpty {
+                    emptyState(content)
+                        .padding(.top, 48)
+                } else {
+                    HomeMovements(content: content, edit: edit, delete: delete)
+                        .padding(.top, content.showsBars ? 40 : 32)
                 }
             }
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .top, spacing: 0) { header(content) }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HomeBottomBar(
+                search: $search,
+                suggestions: content.tagSuggestions,
+                animation: spring,
+                onAdd: { app.addMovement() },
+                onVoice: { app.isVoicePresented = true }
+            )
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .animation(spring, value: isAdvanced)
+        .animation(spring, value: app.month)
+        .animation(spring, value: app.listID)
+        .animation(spring, value: kind)
+        .onChange(of: app.month) { selectedCategory = nil }
+        .onChange(of: app.listID) {
+            selectedCategory = nil
+            search = HomeSearch()
+        }
+        .onChange(of: kind) { selectedCategory = nil }
+        .task(id: search.text + search.tags.joined(separator: " ")) {
+            // Says how many results there are once typing pauses.
+            guard UIAccessibility.isVoiceOverRunning, search.isActive, !search.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled else { return }
+            let count = content.groups.reduce(0) { $0 + $1.transactions.count }
+            Announcer.post(count == 0 ? String(localized: "Sin resultados") : MovementCount.text(count))
+        }
+        .onChange(of: isAdvanced) {
+            kind = .expense
+            selectedCategory = nil
         }
     }
 
-    // MARK: Top categories
+    private var spring: Animation? { reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.18) }
+
+    // MARK: Header
+
+    private func header(_ content: HomeContent) -> some View {
+        HStack(spacing: 8) {
+            Button { app.sheet = .lists } label: {
+                HStack(spacing: 6) {
+                    Text(verbatim: content.list.name)
+                        .font(Theme.bodyBold)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 16)
+                .frame(minHeight: Theme.control)
+                .background(FloatingSurface(Capsule()))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel(Text("Lista: \(content.list.name)"))
+            .accessibilityHint(Text("Cambia de lista"))
+            .accessibilityShowsLargeContentViewer()
+            Spacer(minLength: 8)
+            FloatingCircleButton(systemImage: "calendar", label: "Periodo") { app.sheet = .period }
+                .accessibilityValue(Text(verbatim: SpanishDates.monthYear(app.month)))
+            FloatingCircleButton(systemImage: "gear", label: "Ajustes") { app.sheet = .settings() }
+        }
+        // The large content viewer covers bigger sizes; the header must stay on one line.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.horizontal, Theme.margin)
+        .padding(.top, 13)
+        .background(alignment: .top) { HomeFade(edge: .top) }
+    }
+
+    // MARK: Empty states
 
     @ViewBuilder
-    private func topCategoriesCard(transactions: [CoreTransaction], categories: CategoryLookup, month: Month) -> some View {
-        let top = Analytics.topCategories(transactions, in: month, count: 4)
-        let total = Analytics.totals(transactions, in: month).spent
-        if !top.isEmpty && total.isPositive {
-            Card {
-                Text("En qué gastas más").font(.headline)
-                ForEach(top, id: \.categoryID) { item in
-                    let category = categories[item.categoryID]
-                    let share = Double(item.spent.minorUnits) / Double(total.minorUnits)
-                    let percent = Int((share * 100).rounded())
-                    Button {
-                        app.showTransactions(categoryID: item.categoryID)
-                    } label: {
-                        HStack(spacing: Theme.Space.m) {
-                            CategoryIcon(category)
-                            VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                                Text(verbatim: category.name)
-                                    .font(.subheadline)
-                                    .lineLimit(1)
-                                HStack(spacing: Theme.Space.s) {
-                                    ProgressBar(fraction: share, color: Theme.categoryColor(hex: category.colorHex), height: 4)
-                                    Text(verbatim: "\(percent) %")
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            MoneyText(amount: item.spent, kind: .expense, style: .row)
-                        }
-                        .frame(minHeight: Theme.Size.minTarget)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: "\(category.name), \(MoneyFormatter.spokenString(item.spent)), \(percent) %"))
-                    .accessibilityAddTraits(.isButton)
-                }
-            }
+    private func emptyState(_ content: HomeContent) -> some View {
+        if content.isFiltering {
+            EmptyState(emoji: "🔍", title: "Sin resultados", message: "Prueba con otra palabra o etiqueta.")
+        } else if let id = content.category {
+            // A budgeted category without spend.
+            let category = content.categories[id]
+            EmptyState(
+                emoji: category.emoji,
+                title: "Nada en \(category.name)",
+                message: "No hay movimientos de esta categoría en el mes."
+            )
+        } else if app.month != Month(containing: .now) {
+            EmptyState(
+                emoji: "🗓️",
+                title: "Nada en \(SpanishDates.monthName(app.month.month))",
+                message: "No hay movimientos guardados en este mes."
+            )
+        } else if isAdvanced {
+            EmptyState(
+                emoji: "🌱",
+                title: "Sin movimientos este mes",
+                message: "Toca el micrófono o el + para agregar uno."
+            )
+        } else {
+            EmptyState(
+                emoji: "🌱",
+                title: "Sin gastos este mes",
+                message: "Toca el micrófono o el + para agregar uno."
+            )
         }
     }
 
-    // MARK: Recent
+    // MARK: Actions
 
-    private func recentCard(records: [TransactionRecord], categories: CategoryLookup, now: Date) -> some View {
-        Card {
-            HStack {
-                Text("Últimos movimientos").font(.headline)
-                Spacer()
-                Button("Ver todos") { app.selectedTab = .transactions }
-                    .frame(minHeight: Theme.Size.minTarget)
-            }
-            ForEach(records) { record in
-                let t = record.value
-                Button {
-                    selectedRecord = record
-                } label: {
-                    TransactionRow(t, category: categories[t.categoryID], style: .compact, now: now)
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(.isButton)
-            }
+    private func showCurrentMonth() {
+        app.month = Month(containing: .now)
+    }
+
+    private func toggleCategory(_ id: CategoryID) {
+        app.play(.selection)
+        withAnimation(spring) { selectedCategory = selectedCategory == id ? nil : id }
+    }
+
+    private func edit(_ id: UUID) {
+        guard let record = records.first(where: { $0.id == id }) else { return }
+        app.edit(record)
+    }
+
+    private func delete(_ id: UUID) {
+        guard let record = records.first(where: { $0.id == id }) else { return }
+        withAnimation(spring) {
+            StoreActions.delete(record, context: context, app: app, toasts: toasts)
         }
     }
 
-    // MARK: Por revisar
+    // MARK: Data
 
-    @ViewBuilder
-    private func reviewBadge(count: Int) -> some View {
-        if count > 0 {
-            Button {
-                isReviewPresented = true
-            } label: {
-                HStack(spacing: Theme.Space.xs) {
-                    Image(systemName: "questionmark.circle")
-                    Text(verbatim: "\(count)")
-                        .font(.caption.bold())
-                }
-                .foregroundStyle(Theme.needsReview)
-                .padding(.horizontal, Theme.Space.s)
-                .padding(.vertical, Theme.Space.xs)
-                .background(Capsule().fill(Theme.needsReview.opacity(0.15)))
-                .frame(minHeight: Theme.Size.minTarget)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Por revisar: \(count) movimientos"))
+    /// All derived data, computed once per body.
+    private func makeContent() -> HomeContent {
+        let lists = listRecords.map(\.value)
+        let list = lists.first { $0.id == app.listID } ?? lists.first { $0.id == .personal } ?? .personal
+        let transactions = records.lazy.filter { StoredList.id($0.listID) == list.id }.map(\.value)
+        let inList = Array(transactions)
+        let summary = HomeSummary(
+            transactions: inList,
+            budgets: isAdvanced ? budgetRecords.compactMap(\.value).filter { $0.listID == list.id } : [],
+            month: app.month
+        )
+        let bars = summary.bars(isAdvanced ? kind : .expense)
+        let isFiltering = search.isActive && !search.isEmpty
+        let category = search.isActive ? nil : selectedCategory.flatMap { id in bars.contains { $0.id == id } ? id : nil }
+
+        // Simple mode is only about spending. In advanced mode the list mixes both kinds, except while a
+        // bar is selected: that bar counts one kind.
+        let filter = TransactionFilter(
+            month: isFiltering ? nil : app.month,
+            categoryID: category,
+            kind: isAdvanced ? (category == nil ? nil : kind) : .expense,
+            tags: search.isActive ? search.tags : [],
+            searchText: search.isActive ? search.text : ""
+        )
+        let groups = Analytics.dayGroups(filter.apply(inList))
+
+        var spent = summary.spent
+        var income = summary.income
+        if isFiltering {
+            spent = groups.reduce(.zero()) { $0.saturatingAdding($1.spent) }
+            income = groups.reduce(.zero()) { $0.saturatingAdding($1.income) }
         }
+        return HomeContent(
+            list: list,
+            month: app.month,
+            isAdvanced: isAdvanced,
+            isSearching: search.isActive,
+            isFiltering: isFiltering,
+            spent: spent,
+            income: income,
+            budget: summary.budget,
+            bars: bars,
+            category: category,
+            categories: CategoryLookup(categoryRecords.map(\.value)),
+            groups: groups,
+            tagSuggestions: search.isActive
+                ? Tags.suggestions(from: inList, prefix: search.text, excluding: search.tags) : []
+        )
     }
 }
 
-/// "Por revisar": imported movements waiting for the user's confirmation, and messages captured by
-/// the Shortcuts automation (their text is not stored).
-struct ReviewQueueSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var context
-    @Environment(AppModel.self) private var app
-    @Environment(ToastCenter.self) private var toasts
-    @Query(filter: RecordQueries.transactionsToReview, sort: \TransactionRecord.date, order: .reverse)
-    private var transactions: [TransactionRecord]
-    @Query(sort: \CategoryRecord.sortOrder) private var categoryRecords: [CategoryRecord]
-    @State private var editedRecord: TransactionRecord?
-    @Query(sort: \PendingMessage.receivedAt, order: .reverse) private var messages: [PendingMessage]
-    @State private var isConfirmingDiscard = false
+/// What the home screen shows, already filtered and added up.
+struct HomeContent {
+    let list: SpendingList
+    let month: Month
+    let isAdvanced: Bool
+    let isSearching: Bool
+    /// Searching with text or tags: movements of all months, and their totals.
+    let isFiltering: Bool
+    let spent: Money
+    let income: Money
+    let budget: BudgetProgress?
+    let bars: [CategoryBar]
+    /// The bar that filters the list.
+    let category: CategoryID?
+    let categories: CategoryLookup
+    let groups: [DayGroup]
+    let tagSuggestions: [String]
+
+    var balance: Money { income.saturatingSubtracting(spent) }
+
+    var showsBars: Bool {
+        guard !isSearching, !bars.isEmpty else { return false }
+        // A month without movements shows the empty state, not a row of unused budgets.
+        return category != nil || !groups.isEmpty
+    }
+}
+
+struct HomeSearch {
+    var isActive = false
+    var text = ""
+    var tags: [String] = []
+
+    @MainActor static var initial: HomeSearch {
+        #if DEBUG
+        if DemoData.screen == .search { return HomeSearch(isActive: true, tags: ["cine"]) }
+        #endif
+        return HomeSearch()
+    }
+
+    var isEmpty: Bool { tags.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+/// Content fades into the background behind the header and the bottom bar.
+struct HomeFade: View {
+    let edge: VerticalEdge
 
     var body: some View {
-        NavigationStack {
-            let categories = CategoryLookup(categoryRecords.map(\.value))
-            List {
-                if !transactions.isEmpty {
-                    Section("Movimientos") {
-                        ForEach(transactions) { record in
-                            reviewRow(record, categories: categories)
-                        }
-                    }
-                }
-                if !messages.isEmpty {
-                    Section {
-                        ForEach(messages) { message in
-                            VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                                if let sender = message.sender, !sender.isEmpty {
-                                    Text("Mensaje de \(sender)").font(.headline)
-                                } else {
-                                    Text("Mensaje del banco").font(.headline)
-                                }
-                                Text(verbatim: SpanishDates.dateTimeCaption(message.receivedAt, now: .now))
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .accessibilityElement(children: .combine)
-                        }
-                        .onDelete { offsets in
-                            for index in offsets { context.delete(messages[index]) }
-                            StoreActions.save(context, app: app)
-                        }
-                    } footer: {
-                        Text("Pulso recibió estos mensajes desde Atajos. Muy pronto los convertirá en movimientos automáticamente; por ahora no guarda su texto.")
-                    }
-                    Section {
-                        Button("Descartar todos", role: .destructive) { isConfirmingDiscard = true }
-                    }
-                }
-            }
-            .overlay {
-                if transactions.isEmpty && messages.isEmpty {
-                    ContentUnavailableView("Nada por revisar", systemImage: "checkmark.circle")
-                }
-            }
-            .toastHost()
-            .sheet(item: $editedRecord) { record in
-                TransactionDetailSheet(record: record, startsEditing: true)
-            }
-            .navigationTitle("Por revisar")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Listo") { dismiss() }
-                }
-            }
-            .confirmationDialog("¿Descartar todos los mensajes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
-                Button("Descartar todos", role: .destructive) {
-                    for message in messages { context.delete(message) }
-                    StoreActions.save(context, app: app)
-                    dismiss()
-                }
-                Button("Cancelar", role: .cancel) {}
-            }
-        }
-    }
-
-    private func reviewRow(_ record: TransactionRecord, categories: CategoryLookup) -> some View {
-        let t = record.value
-        return VStack(alignment: .leading, spacing: Theme.Space.s) {
-            TransactionRow(t, category: categories[t.categoryID], style: .compact)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Theme.Space.s) { reviewActions(record) }
-                VStack(alignment: .leading, spacing: Theme.Space.s) { reviewActions(record) }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func reviewActions(_ record: TransactionRecord) -> some View {
-        Group {
-            Button("Confirmar") { StoreActions.confirm(record, context: context, app: app, toasts: toasts) }
-                .buttonStyle(.borderedProminent)
-                .foregroundStyle(Theme.onAccent)
-            Button("Editar") { editedRecord = record }
-                .buttonStyle(.bordered)
-            Button("Descartar", role: .destructive) {
-                StoreActions.delete(record, context: context, app: app, toasts: toasts)
-            }
-            .buttonStyle(.bordered)
-        }
-        .font(.subheadline.weight(.medium))
-        .lineLimit(1)
-        .fixedSize(horizontal: true, vertical: false)
-        .frame(minHeight: Theme.Size.minTarget)
+        // At the bottom the content stays visible between the buttons and only fades below them.
+        LinearGradient(
+            stops: [
+                .init(color: Theme.background, location: 0),
+                .init(color: Theme.background.opacity(0.9), location: edge == .top ? 0.6 : 0.3),
+                .init(color: Theme.background.opacity(0), location: 1),
+            ],
+            startPoint: edge == .top ? .top : .bottom,
+            endPoint: edge == .top ? .bottom : .top
+        )
+        .padding(edge == .top ? .bottom : .top, edge == .top ? -18 : -28)
+        .ignoresSafeArea(edges: edge == .top ? .top : .bottom)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

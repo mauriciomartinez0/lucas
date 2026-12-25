@@ -2,7 +2,7 @@ import Foundation
 import PulsoCore
 import SwiftData
 
-/// The SwiftData store shared by the app, its App Intents and the widget through the App Group.
+/// The SwiftData store shared by the app and the widget through the App Group.
 /// The group ID is derived from the running bundle ID so xtool's rewritten IDs work (ADR-0005).
 enum SharedStore {
     static let groupIdentifier: String? = Bundle.main.bundleIdentifier
@@ -19,7 +19,7 @@ enum SharedStore {
 
     @MainActor private static var openContainer: ModelContainer?
 
-    /// The app process's container (app UI and App Intents), opened on first use and replaced by
+    /// The app process's container , opened on first use and replaced by
     /// `eraseAllData()`. Throws if the store can't be opened; nothing is ever deleted because of that.
     /// The widget opens its own container with `makeContainer()`.
     @MainActor
@@ -40,6 +40,8 @@ enum SharedStore {
             TransactionRecord.self,
             CategoryRecord.self,
             BudgetRecord.self,
+            ListRecord.self,
+            RecurringRecord.self,
             PendingMessage.self,
             SyncStateRecord.self,
         ])
@@ -68,6 +70,14 @@ enum SharedStore {
         }
         return directories
     }
+
+    /// Which version of the store the app has finished preparing. The widget waits for it, so an update is
+    /// never migrated by both at once, or by an extension that iOS may stop halfway.
+    private static let preparedVersion = 2
+    private static var groupDefaults: UserDefaults? { groupIdentifier.flatMap(UserDefaults.init(suiteName:)) }
+
+    static var isPrepared: Bool { groupDefaults?.integer(forKey: "preparedStoreVersion") == preparedVersion }
+    static func markPrepared() { groupDefaults?.set(preparedVersion, forKey: "preparedStoreVersion") }
 
     /// The widget must not create the store: an empty one would hide the app's data.
     static var storeExists: Bool {
@@ -123,6 +133,8 @@ enum SharedStore {
         let context = old.mainContext
         try context.delete(model: TransactionRecord.self)
         try context.delete(model: BudgetRecord.self)
+        try context.delete(model: ListRecord.self)
+        try context.delete(model: RecurringRecord.self)
         try context.delete(model: PendingMessage.self)
         try context.delete(model: SyncStateRecord.self)
         try context.delete(model: CategoryRecord.self)
@@ -132,21 +144,59 @@ enum SharedStore {
 
         openContainer = nil
         let fresh = try container()
-        try StoreSeeder.seedDefaultCategories(in: fresh.mainContext)
+        try StoreSeeder.prepare(fresh.mainContext)
         return fresh
     }
 }
 
 enum StoreSeeder {
+    /// Everything a store needs at launch. Idempotent.
+    static func prepare(_ context: ModelContext) throws {
+        try restyleCategories(in: context)
+        try seedDefaultCategories(in: context)
+        try seedPersonalList(in: context)
+        try removeAutomationData(in: context)
+        try purgeDeleted(in: context)
+        if context.hasChanges { try context.save() }
+        SharedStore.markPrepared()
+    }
+
     /// Inserts any default category that is missing, by its stable `default.*` ID. Existing
     /// categories (renamed, recolored or hidden by the user) are left untouched.
-    static func seedDefaultCategories(in context: ModelContext) throws {
+    private static func seedDefaultCategories(in context: ModelContext) throws {
         let existing = Set(try context.fetch(FetchDescriptor<CategoryRecord>()).map(\.id))
-        var inserted = false
         for category in DefaultCategories.all where !existing.contains(category.id.rawValue) {
             context.insert(CategoryRecord(category))
-            inserted = true
         }
-        if inserted { try context.save() }
+    }
+
+    /// Gives categories from before the emoji redesign an emoji and a pastel tint, once.
+    private static func restyleCategories(in context: ModelContext) throws {
+        for record in try context.fetch(FetchDescriptor<CategoryRecord>()) where record.emoji == nil {
+            record.emoji = record.value.emoji
+            record.colorHex = LegacyCategoryStyle.tint(for: record.colorHex)
+        }
+    }
+
+    private static func seedPersonalList(in context: ModelContext) throws {
+        let id = ListID.personal.rawValue
+        let count = try context.fetchCount(FetchDescriptor<ListRecord>(predicate: #Predicate { $0.id == id }))
+        if count == 0 { context.insert(ListRecord(.personal)) }
+    }
+
+    /// Undo needs deleted records for a few seconds; a day later they are really erased.
+    private static func purgeDeleted(in context: ModelContext, now: Date = .now) throws {
+        let limit = now.addingTimeInterval(-86_400)
+        for record in try context.fetch(FetchDescriptor<TransactionRecord>()) where (record.deletedAt ?? now) < limit {
+            context.delete(record)
+        }
+        for record in try context.fetch(FetchDescriptor<BudgetRecord>()) where (record.deletedAt ?? now) < limit {
+            context.delete(record)
+        }
+    }
+
+    private static func removeAutomationData(in context: ModelContext) throws {
+        for record in try context.fetch(FetchDescriptor<PendingMessage>()) { context.delete(record) }
+        for record in try context.fetch(FetchDescriptor<SyncStateRecord>()) { context.delete(record) }
     }
 }

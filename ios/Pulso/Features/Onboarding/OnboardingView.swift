@@ -1,119 +1,124 @@
+import PulsoCore
 import SwiftUI
 
-/// Three-page introduction shown once (design spec §4.6).
+/// Three-page introduction (docs/design/SPEC.md §3.5). Shown once, and again from Ajustes.
 struct OnboardingView: View {
-    /// The argument is true when the user chose to connect Gmail now.
-    let onFinish: (_ connectsGmail: Bool) -> Void
-
-    @Environment(GmailController.self) private var gmail
+    let onFinish: () -> Void
 
     private struct Page {
-        let symbol: String
+        let emoji: String
+        let tint: String
         let title: LocalizedStringKey
-        let body: LocalizedStringKey
-        let button: LocalizedStringKey
+        let text: LocalizedStringKey
     }
 
     private let pages: [Page] = [
         Page(
-            symbol: "waveform.path.ecg",
-            title: "Tus gastos, al día",
-            body: "Registra un gasto en segundos y mira cuánto llevas en el mes.",
-            button: "Siguiente"
+            emoji: "🍔",
+            tint: DefaultCategories.Palette.restaurants,
+            title: "Anota un gasto en segundos",
+            text: "Escríbelo o díctalo. La categoría se elige sola y la cambias cuando quieras."
         ),
         Page(
-            symbol: "lock.shield",
-            title: "Tus datos no salen de tu iPhone",
-            body: "Pulso funciona sin internet y sin cuenta. Nadie más ve tus movimientos.",
-            button: "Siguiente"
+            emoji: "🛍️",
+            tint: DefaultCategories.Palette.shopping,
+            title: "Tu mes en una pantalla",
+            text: "Mira cuánto llevas y en qué se te va, sin menús ni tablas."
         ),
         Page(
-            symbol: "envelope.badge",
-            title: "Nequi, automático",
-            body: "Si conectas tu Gmail, Pulso registra tus movimientos a partir de los correos de Nequi. Es opcional y puedes hacerlo después en Ajustes.",
-            button: "Empezar"
+            emoji: "🔒",
+            tint: DefaultCategories.Palette.education,
+            title: "Tus datos se quedan contigo",
+            text: "Todo se guarda en tu iPhone, sin crear una cuenta. Tu voz tampoco sale de él."
         ),
     ]
 
     @State private var index = 0
-    @State private var pulse = false
+    /// Moves VoiceOver to the title of the page that "Siguiente" opened.
+    @AccessibilityFocusState private var focusedPage: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .largeTitle) private var symbolSize: CGFloat = 72
+
+    private var isLast: Bool { index == pages.count - 1 }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: Theme.Space.l) {
-                TabView(selection: $index) {
-                    ForEach(pages.indices, id: \.self) { i in
-                        pageView(pages[i], isFirst: i == 0)
-                            .tag(i)
-                    }
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button(action: onFinish) {
+                    Text("Omitir")
+                        .font(Theme.bodyBold)
+                        .foregroundStyle(Theme.inkSecondary)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: Theme.control)
+                        .contentShape(Rectangle())
                 }
-                .tabViewStyle(.page(indexDisplayMode: .always))
-                .indexViewStyle(.page(backgroundDisplayMode: .always))
-
-                Button {
-                    if index < pages.count - 1 {
-                        if reduceMotion { index += 1 } else { withAnimation { index += 1 } }
-                    } else {
-                        onFinish(false)
-                    }
-                } label: {
-                    Text(pages[index].button)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .padding(.horizontal, Theme.Space.l)
-                .padding(.bottom, offersGmail ? 0 : Theme.Space.l)
-
-                if offersGmail {
-                    Button("Conectar Gmail") { onFinish(true) }
-                        .frame(minHeight: Theme.Size.minTarget)
-                        .padding(.bottom, Theme.Space.l)
-                }
+                .buttonStyle(PressScaleStyle())
+                .opacity(isLast ? 0 : 1)
+                .disabled(isLast)
+                .accessibilityHidden(isLast)
             }
-            .toolbar {
-                if index < pages.count - 1 {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Omitir") { onFinish(false) }
-                    }
-                }
+            .padding(.horizontal, 8)
+
+            TabView(selection: $index) {
+                ForEach(pages.indices, id: \.self) { page(pages[$0], number: $0).tag($0) }
             }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+
+            dots.padding(.bottom, 24)
+
+            SettingsPrimaryButton(title: isLast ? "Empezar" : "Siguiente", action: next)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 16)
         }
-        .onAppear {
-            if !reduceMotion { pulse.toggle() }
+        .background(Theme.background.ignoresSafeArea())
+        .interactiveDismissDisabled()
+    }
+
+    private func page(_ page: Page, number: Int) -> some View {
+        // Scrolls only when large text doesn't fit.
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 14) {
+                    EmojiCircle(emoji: page.emoji, tint: Theme.tint(page.tint), size: 168)
+                        .padding(.bottom, 26)
+                    Text(page.title)
+                        .font(Theme.font(34, .extraBold, relativeTo: .largeTitle))
+                        .foregroundStyle(Theme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused($focusedPage, equals: number)
+                    Text(page.text)
+                        .font(Theme.font(17))
+                        .foregroundStyle(Theme.inkSecondary)
+                }
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 
-    /// On the last page, when this build can connect Gmail and it isn't connected yet.
-    private var offersGmail: Bool {
-        guard index == pages.count - 1 else { return false }
-        return switch gmail.status {
-        case .disconnected, .expired: true
-        case .loading, .notConfigured, .connected: false
+    private var dots: some View {
+        HStack(spacing: 6) {
+            ForEach(pages.indices, id: \.self) { page in
+                Capsule()
+                    .fill(page == index ? Theme.ink : Theme.inkTertiary)
+                    .frame(width: page == index ? 20 : 7, height: 7)
+            }
         }
+        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: index)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Página \(index + 1) de \(pages.count)"))
     }
 
-    private func pageView(_ page: Page, isFirst: Bool) -> some View {
-        VStack(spacing: Theme.Space.l) {
-            Spacer(minLength: 0)
-            Image(systemName: page.symbol)
-                .font(.system(size: symbolSize))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(Theme.accent)
-                .symbolEffect(.pulse, options: .nonRepeating, value: isFirst && pulse)
-                .accessibilityHidden(true)
-            Text(page.title)
-                .font(.largeTitle.bold())
-            Text(page.body)
-                .font(.body)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
+    private func next() {
+        if isLast {
+            onFinish()
+        } else if reduceMotion {
+            index += 1
+        } else {
+            withAnimation { index += 1 }
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: 340)
-        .padding(.horizontal, Theme.Space.l)
-        .padding(.bottom, Theme.Space.xxxl)
+        focusedPage = index
     }
 }

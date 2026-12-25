@@ -2,308 +2,232 @@ import PulsoCore
 import SwiftData
 import SwiftUI
 
-/// Ajustes → Categorías (design spec §4.5).
+/// Ajustes → Categorías: tap to edit, hold and drag to reorder.
 struct CategoriesView: View {
+    private enum Editor: Identifiable {
+        case new
+        case edit(SpendingCategory)
+
+        var id: String {
+            switch self {
+            case .new: "new"
+            case .edit(let category): category.id.rawValue
+            }
+        }
+    }
+
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
     @Query(sort: \CategoryRecord.sortOrder) private var records: [CategoryRecord]
-    @State private var isAdding = false
+    @State private var editor: Editor?
 
     var body: some View {
         let visible = records.filter { !$0.isHidden }
         let hidden = records.filter(\.isHidden)
 
-        List {
-            Section {
-                ForEach(visible) { record in
-                    NavigationLink {
-                        CategoryEditorView(record: record)
-                    } label: {
-                        row(record.value, isHidden: false)
-                    }
+        SettingsPage(title: "Categorías") {
+            OutlinedCircleButton(systemImage: "plus", label: "Agregar categoría") { editor = .new }
+        } content: {
+            List {
+                ForEach(Array(visible.enumerated()), id: \.element.id) { index, record in
+                    row(record) { DragHandle() }
+                        .moveActions(
+                            up: index == 0 ? nil : { move(visible, hidden, from: [index], to: index - 1) },
+                            down: index == visible.count - 1 ? nil : { move(visible, hidden, from: [index], to: index + 2) }
+                        )
                 }
-                .onMove { source, destination in
-                    move(visible: visible, hidden: hidden, from: source, to: destination)
-                }
-            } header: {
-                Text("Visibles")
-            } footer: {
-                if hidden.isEmpty { footer }
-            }
+                .onMove { move(visible, hidden, from: $0, to: $1) }
+                .sheetListRow()
 
-            if !hidden.isEmpty {
-                Section {
-                    ForEach(hidden) { record in
-                        NavigationLink {
-                            CategoryEditorView(record: record)
-                        } label: {
-                            row(record.value, isHidden: true)
+                if !hidden.isEmpty {
+                    Section {
+                        ForEach(hidden) { record in
+                            row(record) {
+                                Image(systemName: "eye.slash")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(Theme.inkSecondary)
+                                    .accessibilityHidden(true)
+                            }
                         }
+                        .sheetListRow()
+                    } header: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Ocultas").font(Theme.font(18, .bold)).foregroundStyle(Theme.ink)
+                            Text("No aparecen al registrar, pero tus movimientos anteriores las conservan.")
+                                .font(Theme.font(13, relativeTo: .footnote))
+                                .foregroundStyle(Theme.inkSecondary)
+                        }
+                        .textCase(nil)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Theme.contentMargin)
+                        .background(Theme.surface)
+                        .listRowInsets(EdgeInsets())
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
                     }
-                } header: {
-                    Text("Ocultas")
-                } footer: {
-                    footer
                 }
             }
+            .sheetListStyle()
         }
-        .navigationTitle("Categorías")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                EditButton()
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    isAdding = true
-                } label: {
-                    Label("Agregar", systemImage: "plus")
-                }
-                .accessibilityLabel("Agregar categoría")
-            }
-        }
-        .sheet(isPresented: $isAdding) {
-            NavigationStack {
-                CategoryEditorView(record: nil)
+        .sheet(item: $editor) { editor in
+            switch editor {
+            case .new: CategoryEditorSheet(category: nil)
+            case .edit(let category): CategoryEditorSheet(category: category)
             }
         }
     }
 
-    private var footer: some View {
-        Text("Las categorías ocultas no aparecen al registrar movimientos, pero tus movimientos anteriores las conservan.")
-    }
-
-    private func row(_ category: SpendingCategory, isHidden: Bool) -> some View {
-        HStack(spacing: Theme.Space.m) {
-            CategoryIcon(category)
-            Text(verbatim: category.name)
-                .foregroundStyle(isHidden ? Color.secondary : Color.primary)
-            if isHidden {
-                Spacer()
-                Image(systemName: "eye.slash")
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Oculta")
-            }
+    private func row(_ record: CategoryRecord, @ViewBuilder trailing: () -> some View) -> some View {
+        let category = record.value
+        return Button {
+            editor = .edit(category)
+        } label: {
+            SettingsRow(
+                emoji: category.emoji,
+                tint: Theme.tint(category.colorHex),
+                title: Text(verbatim: category.name),
+                titleColor: category.isHidden ? Theme.inkSecondary : Theme.ink,
+                trailing: trailing
+            )
         }
-        .frame(minHeight: Theme.Size.minTarget)
+        .buttonStyle(PressScaleStyle())
+        .accessibilityHint(Text("Edita la categoría"))
     }
 
     /// Reorders the visible categories; hidden ones keep their relative order after them.
-    private func move(visible: [CategoryRecord], hidden: [CategoryRecord], from source: IndexSet, to destination: Int) {
+    private func move(_ visible: [CategoryRecord], _ hidden: [CategoryRecord], from source: IndexSet, to destination: Int) {
         var ordered = visible
         ordered.move(fromOffsets: source, toOffset: destination)
         for (index, record) in (ordered + hidden).enumerated() where record.sortOrder != index {
             record.sortOrder = index
             record.updatedAt = .now
         }
-        StoreActions.save(context, app: app)
+        guard StoreActions.save(context, app: app) else { return }
+        if source.count == 1, let from = source.first {
+            Announcer.post(String(localized: "Posición \((destination > from ? destination - 1 : destination) + 1) de \(ordered.count)"))
+        }
     }
 }
 
-/// Category editor (design spec §4.5). `record == nil` creates a custom category.
-struct CategoryEditorView: View {
-    let record: CategoryRecord?
+/// Name, emoji, tint and visibility. `category == nil` creates one. It keeps a value, not the record,
+/// so the view never reads a record that was just deleted.
+private struct CategoryEditorSheet: View {
+    let category: SpendingCategory?
 
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \CategoryRecord.sortOrder) private var allRecords: [CategoryRecord]
 
-    @State private var name = ""
-    @State private var colorHex = DefaultCategories.Palette.mint
-    @State private var symbolName = "square.grid.2x2.fill"
-    @State private var isHidden = false
-    @State private var didSetUp = false
+    @State private var name: String
+    @State private var emoji: String
+    @State private var colorHex: String
+    @State private var isHidden: Bool
     @State private var isConfirmingDelete = false
 
-    private let grid = [GridItem(.adaptive(minimum: Theme.Size.minTarget), spacing: Theme.Space.m)]
+    init(category: SpendingCategory?) {
+        self.category = category
+        _name = State(initialValue: category?.name ?? "")
+        _emoji = State(initialValue: category?.emoji ?? "💎")
+        _colorHex = State(initialValue: category?.colorHex ?? DefaultCategories.Palette.sky)
+        _isHidden = State(initialValue: category?.isHidden ?? false)
+    }
 
     var body: some View {
         let issue = CategoryNameValidation.validate(
             name,
             among: allRecords.map(\.value),
-            excluding: record.map { CategoryID(rawValue: $0.id) }
+            excluding: category?.id
         )
-        let displayName = name.trimmingCharacters(in: .whitespaces)
-
-        Form {
-            Section {
-                VStack(spacing: Theme.Space.s) {
-                    CategoryIcon(symbol: symbolName, color: Theme.categoryColor(hex: colorHex), size: Theme.Size.iconEditor)
-                    if displayName.isEmpty {
-                        Text("Nueva categoría").font(.headline).foregroundStyle(.secondary)
-                    } else {
-                        Text(verbatim: displayName).font(.headline)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .combine)
-            }
-            .listRowBackground(Color.clear)
-
-            Section {
-                TextField("Nombre", text: $name)
-                    .textInputAutocapitalization(.sentences)
-                    .onChange(of: name) { _, newValue in
-                        if newValue.count > CategoryNameValidation.maxLength {
-                            name = String(newValue.prefix(CategoryNameValidation.maxLength))
-                        }
-                    }
-            } header: {
-                Text("Nombre")
-            } footer: {
+        EditorSheet(title: category == nil ? "Nueva categoría" : "Editar categoría", canSave: issue == nil, onSave: save) {
+            StylePreview(emoji: emoji, tint: Theme.tint(colorHex))
+            SettingsField(title: "Nombre") {
+                SettingsNameField(placeholder: "Por ejemplo, Mascotas", text: $name, maxLength: CategoryNameValidation.maxLength)
                 if issue == .duplicate {
                     Text("Ya existe una categoría con ese nombre.")
+                        .font(Theme.font(13, relativeTo: .footnote))
+                        .foregroundStyle(Theme.negativeText)
+                        .onAppear { Announcer.post(String(localized: "Ya existe una categoría con ese nombre.")) }
                 }
             }
-
-            Section("Color") {
-                LazyVGrid(columns: grid, spacing: Theme.Space.m) {
-                    ForEach(CategoryStyleOptions.swatches) { swatch in
-                        let selected = swatch.hex.caseInsensitiveCompare(colorHex) == .orderedSame
-                        Button {
-                            colorHex = swatch.hex
-                        } label: {
-                            Circle()
-                                .fill(Theme.categoryColor(hex: swatch.hex))
-                                .frame(width: 36, height: 36)
-                                .overlay {
-                                    if selected {
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 16, weight: .bold))
-                                            .foregroundStyle(.white)
-                                    }
-                                }
-                                .padding(3)
-                                .overlay {
-                                    if selected { Circle().stroke(Color.primary, lineWidth: 2) }
-                                }
-                                .frame(width: Theme.Size.minTarget, height: Theme.Size.minTarget)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text(verbatim: swatch.name))
-                        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            SettingsField(title: "Color") { TintPickerGrid(colorHex: $colorHex) }
+            SettingsField(title: "Emoji") { EmojiPickerGrid(emoji: $emoji) }
+            Toggle(isOn: $isHidden) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Ocultar categoría").font(Theme.bodyBold).foregroundStyle(Theme.ink)
+                    if category?.isDefault ?? false {
+                        Text("Las categorías predeterminadas se pueden ocultar, pero no eliminar.")
+                            .font(Theme.font(13, relativeTo: .footnote))
+                            .foregroundStyle(Theme.inkSecondary)
                     }
                 }
-                .padding(.vertical, Theme.Space.xs)
             }
-
-            Section("Ícono") {
-                LazyVGrid(columns: grid, spacing: Theme.Space.m) {
-                    ForEach(CategoryStyleOptions.symbols) { option in
-                        let selected = option.symbolName == symbolName
-                        Button {
-                            symbolName = option.symbolName
-                        } label: {
-                            Image(systemName: option.symbolName)
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(selected ? Theme.onAccent : Color.primary)
-                                .frame(width: Theme.Size.minTarget, height: Theme.Size.minTarget)
-                                .background(
-                                    Circle().fill(selected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color(uiColor: .tertiarySystemFill)))
-                                )
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text(verbatim: option.name))
-                        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .tint(Theme.green)
+            if let category, !category.isDefault {
+                SettingsDeleteButton(title: "Eliminar categoría") { isConfirmingDelete = true }
+                    .confirmationDialog(
+                        Text("¿Eliminar \(category.name)?"),
+                        isPresented: $isConfirmingDelete,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Eliminar categoría", role: .destructive) { delete(category.id) }
+                        Button("Cancelar", role: .cancel) {}
+                    } message: {
+                        Text("Sus movimientos y recurrentes pasan a Otros. Sus presupuestos se eliminan.")
                     }
-                }
-                .padding(.vertical, Theme.Space.xs)
-            }
-
-            Section {
-                Toggle("Ocultar categoría", isOn: $isHidden)
-            } footer: {
-                if record?.isDefault ?? false {
-                    Text("Las categorías predeterminadas no se pueden eliminar, solo ocultar.")
-                }
-            }
-
-            if let record, !record.isDefault {
-                Section {
-                    Button("Eliminar categoría", role: .destructive) { isConfirmingDelete = true }
-                }
             }
         }
-        .navigationTitle(record.map { Text(verbatim: $0.name) } ?? Text("Nueva categoría"))
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancelar") { dismiss() }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Guardar") { save() }
-                    .disabled(issue != nil)
-            }
-        }
-        .confirmationDialog(
-            Text("¿Eliminar \(record?.name ?? "")?"),
-            isPresented: $isConfirmingDelete,
-            titleVisibility: .visible
-        ) {
-            Button("Eliminar categoría", role: .destructive) { deleteCategory() }
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text("Sus movimientos pasarán a Otros.")
-        }
-        .onAppear(perform: setUp)
     }
 
-    private func setUp() {
-        guard !didSetUp else { return }
-        didSetUp = true
-        if let record {
-            name = record.name
-            colorHex = record.colorHex
-            symbolName = record.symbolName
-            isHidden = record.isHidden
-        }
+    private func record(_ id: CategoryID) -> CategoryRecord? {
+        allRecords.first { $0.id == id.rawValue }
     }
 
     private func save() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let now = Date.now
-        if let record {
+        if let category {
+            guard let record = record(category.id) else { return dismiss() }
             record.name = trimmed
+            record.emoji = emoji
             record.colorHex = colorHex
-            record.symbolName = symbolName
             record.isHidden = isHidden
-            record.updatedAt = now
+            record.updatedAt = .now
         } else {
-            let nextOrder = (allRecords.map(\.sortOrder).max() ?? -1) + 1
-            let category = SpendingCategory(
+            context.insert(CategoryRecord(SpendingCategory(
                 id: .newCustom(),
                 name: trimmed,
-                symbolName: symbolName,
+                emoji: emoji,
                 colorHex: colorHex,
-                isDefault: false,
                 isHidden: isHidden,
-                sortOrder: nextOrder
-            )
-            context.insert(CategoryRecord(category, now: now))
+                sortOrder: (allRecords.map(\.sortOrder).max() ?? -1) + 1
+            )))
         }
         guard StoreActions.save(context, app: app) else { return }
         app.play(.success)
         dismiss()
     }
 
-    /// Custom categories only: transactions move to Otros, budgets are removed.
-    private func deleteCategory() {
-        guard let record, !record.isDefault else { return }
-        let raw = record.id
+    /// Custom categories only. Deleted movements are reassigned too, so undoing a delete still works.
+    private func delete(_ categoryID: CategoryID) {
+        guard let record = record(categoryID) else { return dismiss() }
+        let id = categoryID.rawValue
         let other = DefaultCategories.otherID.rawValue
+        let now = Date.now
         do {
-            let transactions = try context.fetch(FetchDescriptor<TransactionRecord>(
-                predicate: #Predicate { $0.categoryID == raw }
-            ))
-            let now = Date.now
-            for transaction in transactions {
+            for transaction in try context.fetch(FetchDescriptor<TransactionRecord>(predicate: #Predicate { $0.categoryID == id })) {
                 transaction.categoryID = other
                 transaction.updatedAt = now
             }
-            _ = try StoreActions.softDeleteBudgets(of: CategoryID(rawValue: raw), context: context)
+            for rule in try context.fetch(FetchDescriptor<RecurringRecord>(predicate: #Predicate { $0.categoryID == id })) {
+                rule.categoryID = other
+                rule.updatedAt = now
+            }
+            let budgets = FetchDescriptor<BudgetRecord>(predicate: #Predicate { $0.categoryID == id && $0.deletedAt == nil })
+            for budget in try context.fetch(budgets) {
+                budget.deletedAt = now
+                budget.updatedAt = now
+            }
             context.delete(record)
         } catch {
             context.rollback()

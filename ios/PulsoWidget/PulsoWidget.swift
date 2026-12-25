@@ -3,59 +3,53 @@ import SwiftData
 import SwiftUI
 import WidgetKit
 
-/// "Gastado este mes" (design spec §7).
-struct MonthSpendEntry: TimelineEntry {
-    struct TopCategory: Hashable {
+/// This month in the Personal list (docs/design/SPEC.md §3.7).
+struct MonthEntry: TimelineEntry {
+    /// A category with what is left of its budget or, without budgets, what was spent.
+    struct Item: Hashable, Identifiable {
+        let id: CategoryID
+        let emoji: String
         let name: String
-        let symbolName: String
-        let colorHex: String
-        let spent: Money
+        let amount: Money
     }
 
     let date: Date
-    let spent: Money
-    let comparison: MonthToDateComparison?
-    let budget: BudgetProgress?
-    let top: [TopCategory]
-    let hasMonthData: Bool
+    var spent: Money = .zero()
+    /// Sum over the budgeted categories; `nil` without budgets.
+    var budget: BudgetProgress?
+    /// With budgets, the ones with least left first; without them, the largest first.
+    var items: [Item] = []
     /// The store could not be opened: no amounts are shown.
     var isUnavailable = false
 
-    static func unavailable(date: Date) -> MonthSpendEntry {
-        MonthSpendEntry(
-            date: date, spent: .zero(), comparison: nil, budget: nil, top: [], hasMonthData: false, isUnavailable: true
-        )
-    }
+    static let maxItems = 6
 
-    static func sample(date: Date = .now) -> MonthSpendEntry {
-        MonthSpendEntry(
+    static func sample(date: Date = .now) -> MonthEntry {
+        func pesos(_ value: Int64) -> Money { Money(minorUnits: value * 100) }
+        let left: [(CategoryID, Int64)] = [
+            (DefaultCategories.entertainmentID, -17_000), (DefaultCategories.utilitiesID, -15_000),
+            (DefaultCategories.restaurantsID, 20_000), (DefaultCategories.shoppingID, 22_000),
+            (DefaultCategories.transportID, 64_000), (DefaultCategories.healthID, 76_000),
+        ]
+        return MonthEntry(
             date: date,
-            spent: Money(minorUnits: 845_900_00),
-            comparison: nil,
-            budget: BudgetProgress(spent: Money(minorUnits: 845_900_00), limit: Money(minorUnits: 1_200_000_00)),
-            top: DefaultCategories.all.prefix(3).enumerated().map { index, category in
-                TopCategory(
-                    name: category.name,
-                    symbolName: category.symbolName,
-                    colorHex: category.colorHex,
-                    spent: Money(minorUnits: Int64(300_000_00 - index * 80_000_00))
-                )
-            },
-            hasMonthData: true
+            spent: pesos(1_049_000),
+            budget: BudgetProgress(spent: pesos(1_049_000), limit: pesos(1_199_000)),
+            items: left.compactMap { id, amount in
+                DefaultCategories.category(for: id).map { Item(id: id, emoji: $0.emoji, name: $0.name, amount: pesos(amount)) }
+            }
         )
     }
 }
 
-struct MonthSpendProvider: TimelineProvider {
-    func placeholder(in context: Context) -> MonthSpendEntry {
-        .sample()
-    }
+struct MonthProvider: TimelineProvider {
+    func placeholder(in context: Context) -> MonthEntry { .sample() }
 
-    func getSnapshot(in context: Context, completion: @escaping (MonthSpendEntry) -> Void) {
+    func getSnapshot(in context: Context, completion: @escaping (MonthEntry) -> Void) {
         completion(context.isPreview ? .sample() : Self.load(now: .now))
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<MonthSpendEntry>) -> Void) {
+    func getTimeline(in context: Context, completion: @escaping (Timeline<MonthEntry>) -> Void) {
         let now = Date.now
         let entry = Self.load(now: now)
         // Refresh at the next local midnight; the app also reloads after every save.
@@ -64,204 +58,248 @@ struct MonthSpendProvider: TimelineProvider {
         completion(Timeline(entries: [entry], policy: .after(refresh)))
     }
 
-    static func load(now: Date) -> MonthSpendEntry {
+    static func load(now: Date) -> MonthEntry {
         // A fresh container per load: the app may have replaced the store files ("Borrar todos los datos").
-        guard SharedStore.storeExists, let container = try? SharedStore.makeContainer() else { return .unavailable(date: now) }
+        guard SharedStore.storeExists, SharedStore.isPrepared, let container = try? SharedStore.makeContainer() else {
+            return MonthEntry(date: now, isUnavailable: true)
+        }
         let context = ModelContext(container)
         let month = Month(containing: now)
-        let since = month.previous.range().lowerBound
-        let transactions = (try? context.fetch(FetchDescriptor<TransactionRecord>(
-            predicate: #Predicate { $0.deletedAt == nil && $0.date >= since }
-        )))?.map(\.value) ?? []
-        let categories = CategoryLookup(((try? context.fetch(FetchDescriptor<CategoryRecord>())) ?? []).map(\.value))
-        let budgets = ((try? context.fetch(FetchDescriptor<BudgetRecord>(predicate: RecordQueries.activeBudgets))) ?? [])
-            .compactMap(\.value)
+        let since = month.range().lowerBound
+        guard
+            let records = try? context.fetch(FetchDescriptor<TransactionRecord>(
+                predicate: #Predicate { $0.deletedAt == nil && $0.date >= since }
+            )),
+            let categoryRecords = try? context.fetch(FetchDescriptor<CategoryRecord>()),
+            let budgetRecords = try? context.fetch(FetchDescriptor<BudgetRecord>(predicate: RecordQueries.activeBudgets))
+        else { return MonthEntry(date: now, isUnavailable: true) }
 
-        let comparison = Analytics.monthToDate(transactions, now: now)
-        let spent = Analytics.totals(transactions, in: month).spent
-        let statuses = Analytics.budgetStatuses(budgets: budgets, transactions: transactions, in: month)
-        let top = Analytics.topCategories(transactions, in: month, count: 3).map { item in
-            let category = categories[item.categoryID]
-            return MonthSpendEntry.TopCategory(
-                name: category.name,
-                symbolName: category.symbolName,
-                colorHex: category.colorHex,
-                spent: item.spent
-            )
+        let categories = CategoryLookup(categoryRecords.map(\.value))
+        let transactions = records.map(\.value).filter { $0.listID == .personal }
+        let budgets = budgetRecords.compactMap(\.value).filter { $0.listID == .personal }
+        let summary = HomeSummary(transactions: transactions, budgets: budgets, month: month)
+
+        let hasBudgets = summary.budget != nil
+        var amounts: [(id: CategoryID, amount: Money)] = []
+        for bar in summary.expenseBars {
+            if !hasBudgets {
+                amounts.append((bar.categoryID, bar.amount))
+            } else if let limit = bar.limit {
+                amounts.append((bar.categoryID, BudgetProgress(spent: bar.amount, limit: limit).remaining))
+            }
         }
-        return MonthSpendEntry(
+        if hasBudgets { amounts.sort { ($0.amount, $0.id) < ($1.amount, $1.id) } }
+        return MonthEntry(
             date: now,
-            spent: spent,
-            comparison: comparison.hasPreviousMonthData ? comparison : nil,
-            budget: statuses.isEmpty ? nil : Analytics.budgetTotal(statuses),
-            top: top,
-            hasMonthData: transactions.contains { month.contains($0.date) }
+            spent: summary.spent,
+            budget: summary.budget,
+            items: amounts.prefix(MonthEntry.maxItems).map { item in
+                let category = categories[item.id]
+                return MonthEntry.Item(id: item.id, emoji: category.emoji, name: category.name, amount: item.amount)
+            }
         )
     }
 }
 
-struct MonthSpendWidgetView: View {
-    let entry: MonthSpendEntry
+struct MonthWidgetView: View {
+    let entry: MonthEntry
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
         Group {
             if entry.isUnavailable {
                 unavailable
             } else if family == .systemMedium {
-                HStack(alignment: .top, spacing: Theme.Space.l) {
-                    summary(maxCharacters: 12)
-                    categories
-                }
+                if let budget = entry.budget { budgetLeft(budget) } else { monthSpend }
             } else {
-                summary(maxCharacters: 9)
-            }
-        }
-        .containerBackground(.fill.tertiary, for: .widget)
-        .widgetURL(URL(string: "pulso://inicio"))
-    }
-
-    private var unavailable: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            Image(systemName: "waveform.path.ecg")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Theme.accent)
-                .accessibilityHidden(true)
-            Spacer(minLength: 0)
-            Text("Abre Pulso para ver tus datos")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    }
-
-    private func summary(maxCharacters: Int) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            HStack(spacing: Theme.Space.xs) {
-                Image(systemName: "waveform.path.ecg")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                Text(verbatim: "Pulso")
-                    .font(.caption2.bold())
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityHidden(true)
-            Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: Theme.Space.xxs) {
-                Text("Gastado este mes")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(verbatim: MoneyFormatter.widgetString(entry.spent, maxCharacters: maxCharacters))
-                    .font(.system(.title, design: .rounded, weight: .bold).monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .widgetAccentable()
-                    .privacySensitive()
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Gastado este mes, \(MoneyFormatter.spokenString(entry.spent))"))
-            .privacySensitive()
-            footer
-                .privacySensitive()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private var footer: some View {
-        if !entry.hasMonthData {
-            Text("Toca + en Pulso para empezar")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-        } else if let budget = entry.budget {
-            VStack(alignment: .leading, spacing: Theme.Space.xxs) {
-                ProgressBar(fraction: budget.barFraction, color: barColor(budget), height: 6)
-                if budget.isOver {
-                    Label("Te pasaste", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.overBudget)
-                } else {
-                    Text("Quedan \(MoneyFormatter.widgetString(budget.remaining, maxCharacters: 9))")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-        } else if let comparison = entry.comparison {
-            let previous = SpanishDates.shortMonthName(comparison.month.previous.month) + "."
-            let difference = MoneyFormatter.widgetString(comparison.difference, maxCharacters: 9)
-            HStack(spacing: Theme.Space.xxs) {
-                switch comparison.direction {
-                case .more:
-                    Image(systemName: "arrow.up.right")
-                    Text("\(difference) vs. \(previous)")
-                case .less:
-                    Image(systemName: "arrow.down.right")
-                    Text("\(difference) vs. \(previous)")
-                case .same:
-                    Text("Igual que el mes pasado")
-                }
-            }
-            .font(.caption2.monospacedDigit())
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-        }
-    }
-
-    private func barColor(_ budget: BudgetProgress) -> Color {
-        switch budget.level {
-        case .normal: Theme.accent
-        case .warning: Theme.warning
-        case .over: Theme.overBudget
-        }
-    }
-
-    private var categories: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            Text("Por categoría")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            ForEach(entry.top, id: \.self) { item in
-                HStack(spacing: Theme.Space.s) {
-                    CategoryIcon(symbol: item.symbolName, color: Theme.categoryColor(hex: item.colorHex), size: 20)
-                    Text(verbatim: item.name)
-                        .font(.caption)
-                        .lineLimit(1)
-                    Spacer(minLength: Theme.Space.xs)
-                    Text(verbatim: MoneyFormatter.widgetString(item.spent, maxCharacters: 8))
-                        .font(.caption.monospacedDigit())
-                        .lineLimit(1)
-                        .privacySensitive()
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: "\(item.name), \(MoneyFormatter.spokenString(item.spent))"))
-                .privacySensitive()
-            }
-            Spacer(minLength: 0)
-            HStack {
-                Spacer()
-                Link(destination: URL(string: "pulso://nuevo")!) {
-                    Image(systemName: "plus")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(width: Theme.Size.minTarget, height: Theme.Size.minTarget)
-                        .background(Circle().fill(Theme.accent))
-                }
-                .accessibilityLabel("Agregar movimiento")
+                small
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // The widget has a fixed size: larger text would only be cut off.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .environment(\.colorScheme, .dark)
+        .containerBackground(for: .widget) {
+            LinearGradient(colors: [Color(hex: 0x232325), Color(hex: 0x121213)], startPoint: .top, endPoint: .bottom)
+        }
+        .widgetURL(URL(string: isEmpty ? "pulso://voz" : "pulso://inicio"))
+    }
+
+    private var isEmpty: Bool { !entry.isUnavailable && entry.spent.isZero && entry.budget == nil }
+
+    // MARK: Layouts
+
+    /// Medium with budgets: "¿Cuánto queda?", the total left and one column per category.
+    private func budgetLeft(_ budget: BudgetProgress) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 0) {
+                    caption("Presupuesto")
+                    Text("¿Cuánto queda?")
+                        .font(Theme.font(20, .bold, relativeTo: .title3))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 12)
+                VStack(alignment: .trailing, spacing: 0) {
+                    caption("Total")
+                    amount(budget.remaining, size: 20)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: leftText(budget.remaining)))
+                .privacySensitive()
+            }
+            Spacer(minLength: 8)
+            columns
+        }
+    }
+
+    /// Medium without budgets: the month's spend, its largest categories and the microphone.
+    private var monthSpend: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                spentBlock(size: 26)
+                Spacer(minLength: 12)
+                Link(destination: URL(string: "pulso://voz")!) {
+                    Image(systemName: "mic")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(Theme.coral))
+                }
+                .accessibilityLabel(Text("Dictar un movimiento"))
+            }
+            Spacer(minLength: 8)
+            if entry.items.isEmpty {
+                hint
+            } else {
+                columns
+            }
+        }
+    }
+
+    private var small: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: Brand.name)
+                .font(Theme.captionBold)
+                .foregroundStyle(Theme.inkSecondary)
+                .accessibilityHidden(true)
+            Spacer(minLength: 0)
+            spentBlock(size: 26)
+            if isEmpty {
+                hint
+            } else if let budget = entry.budget {
+                Text(verbatim: budget.isOver
+                    ? String(localized: "\(short(budget.remaining)) sobre presupuesto")
+                    : String(localized: "\(short(budget.remaining)) por gastar"))
+                    .font(Theme.caption)
+                    .foregroundStyle(budget.isOver ? Theme.negativeText : Theme.inkSecondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityLabel(Text(verbatim: leftText(budget.remaining)))
+                    .privacySensitive()
+            }
+        }
+    }
+
+    private var unavailable: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: Brand.name)
+                .font(Theme.captionBold)
+                .foregroundStyle(Theme.inkSecondary)
+            Spacer(minLength: 0)
+            Text("Abre \(Brand.name) para ver tus datos")
+                .font(Theme.font(14, .semibold))
+                .foregroundStyle(Theme.ink)
+        }
+    }
+
+    // MARK: Pieces
+
+    private var hint: some View {
+        Text("Toca para dictar tu primer gasto")
+            .font(Theme.caption)
+            .foregroundStyle(Theme.inkSecondary)
+            .lineLimit(2)
+    }
+
+    private func caption(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(Theme.caption)
+            .foregroundStyle(Theme.inkSecondary)
+            .lineLimit(1)
+    }
+
+    private func spentBlock(size: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            caption("Gastado este mes")
+            amount(entry.spent, size: size)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Gastado este mes, \(MoneyFormatter.spokenString(entry.spent))"))
+        .privacySensitive()
+    }
+
+    private func amount(_ money: Money, size: CGFloat) -> some View {
+        Text(verbatim: MoneyFormatter.spacedString(money))
+            .font(Theme.font(size, .extraBold, relativeTo: .title2))
+            .foregroundStyle(money.minorUnits < 0 ? Theme.negativeText : Theme.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .widgetAccentable()
+            .privacySensitive()
+    }
+
+    private var columns: some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            ForEach(entry.items) { item in
+                VStack(spacing: 3) {
+                    if renderingMode == .fullColor {
+                        Text(verbatim: item.emoji).font(.system(size: 21))
+                    } else {
+                        // Tinted home screens flatten emoji to a silhouette.
+                        Text(verbatim: item.name).font(Theme.font(10, .semibold, relativeTo: .caption2)).lineLimit(1)
+                    }
+                    Text(verbatim: MoneyFormatter.barString(item.amount))
+                        .font(Theme.font(13, .bold, relativeTo: .caption))
+                        .foregroundStyle(item.amount.minorUnits < 0 ? Theme.negativeText : Theme.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .widgetAccentable()
+                        .privacySensitive()
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: item.name + ", "
+                    + (entry.budget == nil ? MoneyFormatter.spokenString(item.amount) : leftText(item.amount))))
+                .privacySensitive()
+            }
+        }
+    }
+
+    /// "$ 40.000" without sign; the text around it says whether it is left or over.
+    private func short(_ money: Money) -> String {
+        MoneyFormatter.spacedString(Money(minorUnits: abs(money.minorUnits), currency: money.currency))
+    }
+
+    private func leftText(_ money: Money) -> String {
+        let spoken = MoneyFormatter.spokenString(Money(minorUnits: abs(money.minorUnits), currency: money.currency))
+        return money.minorUnits < 0
+            ? String(localized: "\(spoken) sobre presupuesto")
+            : String(localized: "Quedan \(spoken)")
     }
 }
 
-struct MonthSpendWidget: Widget {
+struct MonthWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "PulsoMonthSpendWidget", provider: MonthSpendProvider()) { entry in
-            MonthSpendWidgetView(entry: entry)
+        // The kind identifies widgets already on the home screen: never change it.
+        StaticConfiguration(kind: "PulsoMonthSpendWidget", provider: MonthProvider()) { entry in
+            MonthWidgetView(entry: entry)
         }
-        .configurationDisplayName("Gastado este mes")
-        .description("Cuánto llevas gastado en el mes y en qué.")
+        .configurationDisplayName("Presupuesto del mes")
+        .description("Cuánto te queda en cada categoría o, sin presupuestos, cuánto llevas gastado.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -269,6 +307,6 @@ struct MonthSpendWidget: Widget {
 @main
 struct PulsoWidgetBundle: WidgetBundle {
     var body: some Widget {
-        MonthSpendWidget()
+        MonthWidget()
     }
 }

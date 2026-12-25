@@ -24,12 +24,16 @@ final class TransactionRecord {
     var statusRaw: String
     var cardLast4: String?
     var rawTextEncrypted: Data?
-    /// ID of the email (or statement row) it came from; never imported twice.
+    /// See `CoreTransaction.externalID`.
     var externalID: String?
     var createdAt: Date
     var updatedAt: Date
     /// Soft delete (undo toast, future sync tombstones). Deleted records are hidden from every query.
     var deletedAt: Date?
+    /// Normalized tags separated by spaces. Optional columns below were added after the first
+    /// version: `nil` means "none" or "Personal", so older stores open without a custom migration.
+    var tagsText: String?
+    var listID: String?
 
     init(_ t: CoreTransaction) {
         id = t.id
@@ -48,6 +52,8 @@ final class TransactionRecord {
         createdAt = t.createdAt
         updatedAt = t.updatedAt
         deletedAt = nil
+        tagsText = StoredTags.text(t.tags)
+        listID = t.listID.rawValue
     }
 
     var value: CoreTransaction {
@@ -64,6 +70,8 @@ final class TransactionRecord {
             cardLast4: cardLast4,
             rawTextEncrypted: rawTextEncrypted,
             externalID: externalID,
+            tags: StoredTags.tags(tagsText),
+            listID: StoredList.id(listID),
             createdAt: createdAt,
             updatedAt: updatedAt
         )
@@ -81,6 +89,8 @@ final class TransactionRecord {
         sourceRaw = t.source.rawValue
         statusRaw = t.status.rawValue
         cardLast4 = t.cardLast4
+        tagsText = StoredTags.text(t.tags)
+        listID = t.listID.rawValue
         updatedAt = now
     }
 }
@@ -90,17 +100,21 @@ final class CategoryRecord {
     /// `default.*` for seeded categories, a lowercase UUID for custom ones.
     @Attribute(.unique) var id: String
     var name: String
+    /// SF Symbol used before the emoji redesign. Kept so the store needs no custom migration.
     var symbolName: String
     var colorHex: String
     var isDefault: Bool
     var isHidden: Bool
     var sortOrder: Int
     var updatedAt: Date
+    /// `nil` only in records from before the emoji redesign, until `StoreSeeder` restyles them.
+    var emoji: String?
 
     init(_ c: SpendingCategory, now: Date = .now) {
         id = c.id.rawValue
         name = c.name
-        symbolName = c.symbolName
+        symbolName = ""
+        emoji = c.emoji
         colorHex = c.colorHex
         isDefault = c.isDefault
         isHidden = c.isHidden
@@ -112,7 +126,7 @@ final class CategoryRecord {
         SpendingCategory(
             id: CategoryID(rawValue: id),
             name: name,
-            symbolName: symbolName,
+            emoji: emoji ?? LegacyCategoryStyle.emoji(categoryID: CategoryID(rawValue: id), symbolName: symbolName),
             colorHex: colorHex,
             isDefault: isDefault,
             isHidden: isHidden,
@@ -132,6 +146,7 @@ final class BudgetRecord {
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
+    var listID: String?
 
     init(_ b: Budget, now: Date = .now) {
         id = b.id
@@ -143,6 +158,7 @@ final class BudgetRecord {
         createdAt = now
         updatedAt = now
         deletedAt = nil
+        listID = b.listID.rawValue
     }
 
     /// `nil` only if the stored month is corrupt.
@@ -152,94 +168,123 @@ final class BudgetRecord {
             id: id,
             categoryID: CategoryID(rawValue: categoryID),
             monthlyLimit: Money(minorUnits: limitMinor, currency: Currency(rawValue: currencyCode) ?? .cop),
-            startMonth: month
+            startMonth: month,
+            listID: StoredList.id(listID)
         )
     }
 }
 
-/// A bank message received through the Shortcuts automation, waiting for the Phase 2 parser.
-/// The message text is deliberately NOT stored (the raw-text setting is off and not yet available).
+@Model
+final class ListRecord {
+    @Attribute(.unique) var id: String
+    var name: String
+    var emoji: String
+    var sortOrder: Int
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ list: SpendingList, now: Date = .now) {
+        id = list.id.rawValue
+        name = list.name
+        emoji = list.emoji
+        sortOrder = list.sortOrder
+        createdAt = now
+        updatedAt = now
+    }
+
+    var value: SpendingList {
+        SpendingList(id: ListID(rawValue: id), name: name, emoji: emoji, sortOrder: sortOrder)
+    }
+}
+
+@Model
+final class RecurringRecord {
+    @Attribute(.unique) var id: UUID
+    var amountMinor: Int64
+    var currencyCode: String
+    var kindRaw: String
+    var merchant: String?
+    var categoryID: String
+    var tagsText: String?
+    var listID: String
+    var frequencyRaw: String
+    var start: Date
+    var lastCreated: Date
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ r: RecurringRule, now: Date = .now) {
+        id = r.id
+        amountMinor = r.amount.minorUnits
+        currencyCode = r.amount.currency.rawValue
+        kindRaw = r.kind.rawValue
+        merchant = r.merchant
+        categoryID = r.categoryID.rawValue
+        tagsText = StoredTags.text(r.tags)
+        listID = r.listID.rawValue
+        frequencyRaw = r.frequency.rawValue
+        start = r.start
+        lastCreated = r.lastCreated
+        createdAt = now
+        updatedAt = now
+    }
+
+    var value: RecurringRule {
+        RecurringRule(
+            id: id,
+            amount: Money(minorUnits: amountMinor, currency: Currency(rawValue: currencyCode) ?? .cop),
+            kind: TransactionKind(rawValue: kindRaw) ?? .expense,
+            merchant: merchant,
+            categoryID: CategoryID(rawValue: categoryID),
+            tags: StoredTags.tags(tagsText),
+            listID: ListID(rawValue: listID),
+            frequency: RecurrenceFrequency(rawValue: frequencyRaw) ?? .monthly,
+            start: start,
+            lastCreated: lastCreated
+        )
+    }
+}
+
+// MARK: - Column formats
+
+enum StoredTags {
+    static func text(_ tags: [String]) -> String? { tags.isEmpty ? nil : tags.joined(separator: " ") }
+    static func tags(_ text: String?) -> [String] { text?.split(separator: " ").map(String.init) ?? [] }
+}
+
+enum StoredList {
+    static func id(_ raw: String?) -> ListID { raw.map(ListID.init(rawValue:)) ?? .personal }
+}
+
+// MARK: - Tables of the paused bank automation
+
+// The app no longer writes them. They stay in the schema so existing stores open without a custom
+// migration; `StoreSeeder.removeAutomationData` empties them.
+
 @Model
 final class PendingMessage {
     @Attribute(.unique) var id: UUID
     var receivedAt: Date
-    /// Sender as given by the automation (e.g. a bank short code); optional.
     var sender: String?
 
-    init(id: UUID = UUID(), receivedAt: Date, sender: String?) {
+    init(id: UUID, receivedAt: Date) {
         self.id = id
         self.receivedAt = receivedAt
-        self.sender = sender
     }
 }
 
-/// Emails that need attention. Message IDs only, no content.
-struct SyncIssues: Codable {
-    struct Failure: Codable {
-        var attempts: Int
-        var since: Date
-    }
-
-    /// External IDs of verified movement emails that could not be read.
-    var unreadable: [String] = []
-    /// Gmail IDs whose download failed, to try again.
-    var failing: [String: Failure] = [:]
-}
-
-/// Progress of an import source. It exists only while that source is connected.
 @Model
 final class SyncStateRecord {
     @Attribute(.unique) var id: String
-    /// Address of the connected account, lowercase.
     var account: String?
-    /// `NequiEmailParser.version` that read the emails so far.
     var parserVersion: Int?
-    /// Received date of the newest email read. All the ones before it were read too.
     var cursor: Date?
-    /// Like `cursor`, while a run is unfinished: the next one continues exactly here.
     var resumePoint: Date?
     var lastSyncAt: Date?
     private var issuesData: Data?
 
     init(id: String) {
         self.id = id
-    }
-
-    var issues: SyncIssues {
-        get { issuesData.flatMap { try? JSONDecoder().decode(SyncIssues.self, from: $0) } ?? SyncIssues() }
-        set { issuesData = try? JSONEncoder().encode(newValue) }
-    }
-
-    /// Another account starts from scratch; a newer parser reads the recent emails again (external
-    /// IDs keep the ones already stored from repeating).
-    func prepare(account newAccount: String, parserVersion newVersion: Int) {
-        let newAccount = newAccount.lowercased()
-        if account != newAccount {
-            cursor = nil
-            resumePoint = nil
-            lastSyncAt = nil
-            issues = SyncIssues()
-            account = newAccount
-        }
-        if parserVersion != newVersion {
-            cursor = nil
-            resumePoint = nil
-            issues.unreadable = []
-            parserVersion = newVersion
-        }
-    }
-
-    private static let gmailID = "gmail"
-
-    static func gmail(in context: ModelContext) throws -> SyncStateRecord? {
-        let id = gmailID
-        return try context.fetch(FetchDescriptor<SyncStateRecord>(predicate: #Predicate { $0.id == id })).first
-    }
-
-    static func insertGmail(in context: ModelContext) -> SyncStateRecord {
-        let record = SyncStateRecord(id: gmailID)
-        context.insert(record)
-        return record
     }
 }
 
@@ -248,11 +293,6 @@ final class SyncStateRecord {
 enum RecordQueries {
     static var activeTransactions: Predicate<TransactionRecord> {
         #Predicate<TransactionRecord> { $0.deletedAt == nil }
-    }
-
-    static var transactionsToReview: Predicate<TransactionRecord> {
-        let needsReview = TransactionStatus.needsReview.rawValue
-        return #Predicate<TransactionRecord> { $0.deletedAt == nil && $0.statusRaw == needsReview }
     }
 
     static var activeBudgets: Predicate<BudgetRecord> {

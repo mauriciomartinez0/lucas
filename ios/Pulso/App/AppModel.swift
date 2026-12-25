@@ -5,12 +5,42 @@ import SwiftUI
 import UIKit
 import WidgetKit
 
-/// App-wide UI state: selected tab, global sheets, Movimientos filter, haptics.
+/// What the entry screen opens with.
+struct EntryRequest: Identifiable {
+    enum Mode {
+        case new
+        /// A dictated or typed sentence, already split into fields.
+        case prefilled(ParsedEntry)
+        case edit(TransactionRecord)
+    }
+
+    let id = UUID()
+    let mode: Mode
+}
+
+/// App-wide UI state: the list and month on screen, global sheets, haptics.
 @MainActor
 @Observable
 final class AppModel {
-    enum Tab: Hashable {
-        case home, transactions, budgets, settings
+    enum Sheet: Identifiable {
+        /// Full entry screen (new or edit).
+        case entry(EntryRequest)
+        /// Short confirmation of a dictated movement.
+        case voiceReview(ParsedEntry)
+        case lists
+        case period
+        /// Ajustes, or one of its pages directly.
+        case settings(SettingsSheet.Route? = nil)
+
+        var id: String {
+            switch self {
+            case .entry(let request): "entry:\(request.id)"
+            case .voiceReview: "voiceReview"
+            case .lists: "lists"
+            case .period: "period"
+            case .settings: "settings"
+            }
+        }
     }
 
     struct HapticEvent: Equatable {
@@ -18,63 +48,85 @@ final class AppModel {
         let feedback: SensoryFeedback
     }
 
-    var selectedTab: Tab = .home
     /// The store the UI reads; `nil` when it can't be opened. Replaced after "Borrar todos los
     /// datos"; views are rebuilt for it.
     var container: ModelContainer? = try? SharedStore.container()
-    var isEntryPresented = false
+    var sheet: Sheet?
+    var isVoicePresented = false
+    /// What opens when the voice screen finishes closing.
+    var sheetAfterVoice: Sheet?
+    /// Set to open the microphone once the current sheet has closed.
+    var opensVoiceAfterSheet = false
     var isOnboardingPresented = false
-    /// Ajustes → Conexiones → Gmail, when opened from elsewhere (onboarding).
-    var isGmailScreenPresented = false
     var saveFailed = false
-    /// A message that must not be missed, shown as an app-level alert.
-    var notice: String?
+    /// Screens that can show the alert of `saveFailed`; the last one is on top (`saveFailureAlert`).
+    var saveAlertHosts: [UUID] = []
     var haptic: HapticEvent?
-    /// Movimientos filter; lives here so Inicio can open Movimientos pre-filtered.
-    var transactionsFilter = TransactionFilter.default(currentMonth: Month(containing: .now))
+    var month = Month(containing: .now)
+    /// The list on screen. Views fall back to Personal if it no longer exists.
+    var listID: ListID = UserDefaults.standard.string(forKey: Preferences.listIDKey)
+        .map(ListID.init(rawValue:)) ?? .personal {
+        didSet { UserDefaults.standard.set(listID.rawValue, forKey: Preferences.listIDKey) }
+    }
 
     func reopenStore() {
         container = try? SharedStore.container()
-        if let container { try? StoreSeeder.seedDefaultCategories(in: container.mainContext) }
+        if let container { try? StoreSeeder.prepare(container.mainContext) }
     }
 
     func play(_ feedback: SensoryFeedback) {
         haptic = HapticEvent(feedback: feedback)
     }
 
-    func showTransactions(categoryID: CategoryID?) {
-        transactionsFilter = TransactionFilter(month: Month(containing: .now), categoryID: categoryID)
-        selectedTab = .transactions
-    }
+    func addMovement() { sheet = .entry(EntryRequest(mode: .new)) }
+    func edit(_ record: TransactionRecord) { sheet = .entry(EntryRequest(mode: .edit(record))) }
 
-    func showGmailConnection() {
-        selectedTab = .settings
-        isGmailScreenPresented = true
-    }
-
-    /// `pulso://nuevo` opens the entry sheet; `pulso://inicio` shows Inicio.
+    /// `pulso://nuevo` opens the entry screen, `pulso://voz` the microphone and `pulso://inicio` the
+    /// home screen. The widget uses them; the scheme does not change with the app's name.
+    ///
+    /// A movement being written or dictated is never closed by a link. SwiftUI drops a presentation that
+    /// starts while another one is closing, so the microphone waits for `onDismiss` (`opensVoiceAfterSheet`).
     func handle(url: URL) {
-        guard url.scheme == "pulso" else { return }
+        guard url.scheme == "pulso", !isOnboardingPresented, !isEnteringMovement else { return }
         switch url.host() {
         case "nuevo":
-            selectedTab = .home
-            isEntryPresented = true
+            addMovement()
+        case "voz":
+            if sheet == nil {
+                isVoicePresented = true
+            } else {
+                opensVoiceAfterSheet = true
+                sheet = nil
+            }
         case "inicio":
-            selectedTab = .home
+            sheet = nil
         default:
             break
         }
     }
+
+    private var isEnteringMovement: Bool {
+        switch sheet {
+        case .entry, .voiceReview: true
+        default: isVoicePresented
+        }
+    }
 }
 
-/// One toast at a time (design spec §5.3).
+/// One message at a time, at the top of the screen (docs/design/SPEC.md §3.6).
 @MainActor
 @Observable
 final class ToastCenter {
+    struct SavedMovement {
+        let category: SpendingCategory
+        let transaction: CoreTransaction
+    }
+
     struct Item: Identifiable, Equatable {
         let id = UUID()
         let message: String
-        let systemImage: String?
+        /// Shown as a row instead of `message` after a movement is saved.
+        let saved: SavedMovement?
         let actionTitle: String?
         let action: (@MainActor () -> Void)?
 
@@ -86,20 +138,26 @@ final class ToastCenter {
 
     func show(
         _ message: String,
-        systemImage: String? = nil,
+        saved: SavedMovement? = nil,
         actionTitle: String? = String(localized: "Deshacer"),
         action: (@MainActor () -> Void)? = nil
     ) {
         let item = Item(
             message: message,
-            systemImage: systemImage,
+            saved: saved,
             actionTitle: action == nil ? nil : actionTitle,
             action: action
         )
         current = item
-        UIAccessibility.post(notification: .announcement, argument: message)
         dismissTask?.cancel()
-        let seconds: UInt64 = UIAccessibility.isVoiceOverRunning ? 6 : 4
+        if let title = item.actionTitle {
+            Announcer.post(String(localized: "\(message). Disponible: \(title)."))
+            // Reaching the button takes many steps with these; the banner stays until it is dismissed.
+            if UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning { return }
+        } else {
+            Announcer.post(message)
+        }
+        let seconds: UInt64 = item.action == nil ? 4 : 8
         let id = item.id
         dismissTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
@@ -137,6 +195,60 @@ enum StoreActions {
         }
     }
 
+    /// Stores a new movement and, with a frequency, the rule that repeats it; then shows it in the banner.
+    @discardableResult
+    static func add(
+        _ transaction: CoreTransaction,
+        frequency: RecurrenceFrequency?,
+        category: SpendingCategory,
+        context: ModelContext,
+        app: AppModel,
+        toasts: ToastCenter
+    ) -> Bool {
+        var transaction = transaction
+        var rule: RecurringRecord?
+        if let frequency {
+            let value = RecurringRule(
+                amount: transaction.amount,
+                kind: transaction.kind,
+                merchant: transaction.merchant,
+                categoryID: transaction.categoryID,
+                tags: transaction.tags,
+                listID: transaction.listID,
+                frequency: frequency,
+                start: transaction.date
+            )
+            transaction.externalID = Recurrence.externalID(ruleID: value.id, day: CalendarDay(containing: value.start))
+            let record = RecurringRecord(value)
+            context.insert(record)
+            rule = record
+        }
+        let record = TransactionRecord(transaction)
+        context.insert(record)
+        guard save(context, app: app) else { return false }
+        // A rule that starts in the past owes movements already.
+        if rule != nil { createDueRecurring(context: context) }
+        app.play(.success)
+        toasts.show(
+            String(localized: "Movimiento guardado"),
+            saved: .init(category: category, transaction: transaction)
+        )
+        return true
+    }
+
+    /// Creates the recurring movements that are due. Runs at launch and when the app becomes active.
+    static func createDueRecurring(context: ModelContext, now: Date = .now) {
+        guard let rules = try? context.fetch(FetchDescriptor<RecurringRecord>()) else { return }
+        for rule in rules {
+            for transaction in Recurrence.dueTransactions(of: rule.value, now: now) {
+                context.insert(TransactionRecord(transaction))
+                rule.lastCreated = transaction.date
+                rule.updatedAt = now
+            }
+        }
+        if context.hasChanges { save(context, app: nil) }
+    }
+
     /// Soft-deletes a transaction and offers undo.
     static func delete(_ record: TransactionRecord, context: ModelContext, app: AppModel, toasts: ToastCenter) {
         let now = Date.now
@@ -151,29 +263,11 @@ enum StoreActions {
         }
     }
 
-    /// Copy dated now (design spec §4.2.3 "Duplicar"); returns the new record to open for editing.
-    static func duplicate(_ record: TransactionRecord, context: ModelContext, app: AppModel) -> TransactionRecord? {
-        let now = Date.now
-        var copy = record.value
-        copy.id = UUID()
-        copy.date = now
-        copy.source = .manual
-        copy.status = .confirmed
-        copy.cardLast4 = nil
-        copy.rawTextEncrypted = nil
-        copy.externalID = nil
-        copy.createdAt = now
-        copy.updatedAt = now
-        let duplicate = TransactionRecord(copy)
-        context.insert(duplicate)
-        return save(context, app: app) ? duplicate : nil
-    }
-
-    static func softDeleteBudgets(of categoryID: CategoryID, context: ModelContext) throws -> [BudgetRecord] {
+    static func softDeleteBudgets(of categoryID: CategoryID, in listID: ListID, context: ModelContext) throws -> [BudgetRecord] {
         let raw = categoryID.rawValue
         let records = try context.fetch(FetchDescriptor<BudgetRecord>(
             predicate: #Predicate { $0.categoryID == raw && $0.deletedAt == nil }
-        ))
+        )).filter { StoredList.id($0.listID) == listID }
         let now = Date.now
         for record in records {
             record.deletedAt = now
@@ -182,9 +276,9 @@ enum StoreActions {
         return records
     }
 
-    /// Deletes a category's budgets (all months) with undo.
-    static func deleteBudget(of categoryID: CategoryID, context: ModelContext, app: AppModel, toasts: ToastCenter) {
-        guard let records = try? softDeleteBudgets(of: categoryID, context: context) else {
+    /// Deletes a category's budgets in one list (all months) with undo.
+    static func deleteBudget(of categoryID: CategoryID, in listID: ListID, context: ModelContext, app: AppModel, toasts: ToastCenter) {
+        guard let records = try? softDeleteBudgets(of: categoryID, in: listID, context: context) else {
             app.saveFailed = true
             return
         }
@@ -200,41 +294,25 @@ enum StoreActions {
     }
 
     /// "Borrar todos los datos": deletes the store files and switches the UI to a fresh store
-    /// with the default categories (see `SharedStore.eraseAllData`). Gmail syncs are stopped first so
-    /// none can write into the new store; then the Gmail tokens are removed whether or not the store
-    /// could be erased. The caller revokes the returned tokens.
-    static func eraseAll(app: AppModel) async -> (storeErased: Bool, tokens: GmailController.RemovedTokens) {
-        let gmail = GmailController.shared
-        gmail.invalidate()
-        let storeErased: Bool
+    /// (see `SharedStore.eraseAllData`). Returns false if the store could not be erased.
+    static func eraseAll(app: AppModel) -> Bool {
+        defer { WidgetCenter.shared.reloadAllTimelines() }
         do {
             app.container = try SharedStore.eraseAllData()
-            storeErased = true
+            app.listID = .personal
+            app.month = Month(containing: .now)
+            return true
         } catch {
             app.container = try? SharedStore.container()
-            storeErased = false
-        }
-        WidgetCenter.shared.reloadAllTimelines()
-        return (storeErased, await gmail.removeTokens())
-    }
-
-    /// Marks a movement from "Por revisar" as correct.
-    static func confirm(_ record: TransactionRecord, context: ModelContext, app: AppModel, toasts: ToastCenter) {
-        let previous = record.statusRaw
-        record.statusRaw = TransactionStatus.confirmed.rawValue
-        record.updatedAt = .now
-        guard save(context, app: app) else { return }
-        app.play(.success)
-        toasts.show(String(localized: "Movimiento confirmado")) {
-            record.statusRaw = previous
-            record.updatedAt = .now
-            if save(context, app: app) { app.play(.impact(weight: .light)) }
+            return false
         }
     }
 }
 
-/// Last category used in the entry sheet (app-private preference).
-enum EntryPreferences {
-    static let lastUsedCategoryKey = "lastUsedCategoryID"
-    static let hasSeenOnboardingKey = "hasSeenOnboarding"
+/// App-private preferences.
+enum Preferences {
+    static let listIDKey = "listID"
+    /// Shows income, budgets and colors; off = only what was spent, in gray.
+    static let isAdvancedKey = "isAdvancedMode"
+    static let hasSeenOnboardingKey = "hasSeenOnboardingV2"
 }

@@ -1,3 +1,4 @@
+import PulsoCore
 import SwiftData
 import SwiftUI
 
@@ -5,13 +6,20 @@ import SwiftUI
 struct PulsoApp: App {
     @State private var app = AppModel()
     @State private var toasts = ToastCenter()
-    @State private var gmail = GmailController.shared
 
     init() {
+        #if DEBUG
+        if let screen = DemoData.screen {
+            _app = State(initialValue: DemoData.makeApp(for: screen))
+            return
+        }
+        #endif
         SharedStore.removeSpikeStore()
+        AutomationCleanup.removeGmailCredentials()
+        AutomationCleanup.cancelBackgroundRefresh()
         // Idempotent; a failure here only means defaults appear on the next launch.
         if let container = try? SharedStore.container() {
-            try? StoreSeeder.seedDefaultCategories(in: container.mainContext)
+            try? StoreSeeder.prepare(container.mainContext)
         }
     }
 
@@ -20,10 +28,7 @@ struct PulsoApp: App {
             StoreHost()
                 .environment(app)
                 .environment(toasts)
-                .environment(gmail)
-        }
-        .backgroundTask(.appRefresh(GmailController.backgroundTaskID)) {
-            await GmailController.shared.backgroundRefresh()
+                .tint(Theme.ink)
         }
     }
 }
@@ -32,7 +37,6 @@ struct PulsoApp: App {
 /// query or context keeps pointing at the deleted store.
 struct StoreHost: View {
     @Environment(AppModel.self) private var app
-
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -50,70 +54,55 @@ struct StoreHost: View {
     }
 }
 
+/// The only screen, plus everything presented over it.
 struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(ToastCenter.self) private var toasts
-    @Environment(GmailController.self) private var gmail
+    @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(EntryPreferences.hasSeenOnboardingKey) private var hasSeenOnboarding = false
+    @AppStorage(Preferences.hasSeenOnboardingKey) private var hasSeenOnboarding = false
 
     var body: some View {
         @Bindable var app = app
-        TabView(selection: $app.selectedTab) {
-            HomeView()
-                .tabItem { Label("Inicio", systemImage: "house") }
-                .tag(AppModel.Tab.home)
-            TransactionsView()
-                .tabItem { Label("Movimientos", systemImage: "list.bullet.rectangle") }
-                .tag(AppModel.Tab.transactions)
-            BudgetsView()
-                .tabItem { Label("Presupuestos", systemImage: "chart.pie") }
-                .tag(AppModel.Tab.budgets)
-            SettingsView()
-                .tabItem { Label("Ajustes", systemImage: "gearshape") }
-                .tag(AppModel.Tab.settings)
-        }
-        .sheet(isPresented: $app.isEntryPresented) {
-            ManualEntrySheet()
-                .environment(app)
-                .environment(toasts)
-        }
-        .fullScreenCover(isPresented: $app.isOnboardingPresented) {
-            OnboardingView { connectsGmail in
-                hasSeenOnboarding = true
-                app.isOnboardingPresented = false
-                if connectsGmail { app.showGmailConnection() }
+        HomeView()
+            .toastHost()
+            .sheet(item: $app.sheet) {
+                guard app.opensVoiceAfterSheet else { return }
+                app.opensVoiceAfterSheet = false
+                app.isVoicePresented = true
+            } content: { sheet in
+                Group {
+                    switch sheet {
+                    case .entry(let request): EntrySheet(request: request)
+                    case .voiceReview(let entry): VoiceReviewSheet(entry: entry)
+                    case .lists: ListsSheet()
+                    case .period: PeriodSheet()
+                    case .settings(let route): SettingsSheet(route: route)
+                    }
+                }
+                .tint(Theme.ink)
             }
-            .environment(gmail)
-        }
-        .alert("No se pudo guardar", isPresented: $app.saveFailed) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Intenta de nuevo. Si el problema sigue, reinicia la app.")
-        }
-        .alert(
-            "Gmail",
-            isPresented: Binding(get: { app.notice != nil }, set: { if !$0 { app.notice = nil } }),
-            presenting: app.notice
-        ) { _ in
-            Button("OK", role: .cancel) {}
-        } message: { text in
-            Text(verbatim: text)
-        }
-        .sensoryFeedback(trigger: app.haptic) { _, new in new?.feedback }
-        .onOpenURL { app.handle(url: $0) }
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            switch phase {
-            case .active:
-                Task { await GmailToasts.syncAutomatically(gmail: gmail, app: app, toasts: toasts) }
-            case .background:
-                gmail.scheduleBackgroundRefresh()
-            default:
-                break
+            .fullScreenCover(isPresented: $app.isVoicePresented) {
+                guard let next = app.sheetAfterVoice else { return }
+                app.sheetAfterVoice = nil
+                app.sheet = next
+            } content: {
+                VoiceEntryView()
             }
-        }
-        .onAppear {
-            if !hasSeenOnboarding { app.isOnboardingPresented = true }
-        }
+            .fullScreenCover(isPresented: $app.isOnboardingPresented) {
+                OnboardingView {
+                    hasSeenOnboarding = true
+                    app.isOnboardingPresented = false
+                }
+            }
+            .saveFailureAlert()
+            .sensoryFeedback(trigger: app.haptic) { _, new in new?.feedback }
+            .onOpenURL { app.handle(url: $0) }
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                if phase == .active { StoreActions.createDueRecurring(context: context) }
+            }
+            .onAppear {
+                if !hasSeenOnboarding { app.isOnboardingPresented = true }
+            }
     }
 }

@@ -9,41 +9,59 @@ struct RecurringView: View {
     @Query(sort: \ListRecord.sortOrder) private var lists: [ListRecord]
     @State private var editing: RecurringRule?
 
-    var body: some View {
-        let lookup = CategoryLookup(categoryRecords.map(\.value))
-        let rules = records.map(\.value)
-            .map { (rule: $0, next: Recurrence.nextDate(of: $0)) }
-            .sorted { $0.next != $1.next ? $0.next < $1.next : $0.rule.id.uuidString < $1.rule.id.uuidString }
+    private struct Item: Identifiable {
+        let rule: RecurringRule
+        let next: Date
+        var id: UUID { rule.id }
+    }
 
+    /// The next one to happen goes first.
+    private var items: [Item] {
+        let items = records.map { record -> Item in
+            let rule = record.value
+            return Item(rule: rule, next: Recurrence.nextDate(of: rule))
+        }
+        return items.sorted { a, b in
+            a.next != b.next ? a.next < b.next : a.id.uuidString < b.id.uuidString
+        }
+    }
+
+    var body: some View {
+        let items = items
         SettingsPage(title: "Movimientos recurrentes") {
             ScrollView {
-                if rules.isEmpty {
+                if items.isEmpty {
                     EmptyState(
                         emoji: "🔁",
                         title: "Nada se repite todavía",
                         message: "Al registrar un movimiento, cambia “Una vez” por cada semana, mes o año."
                     )
                 } else {
-                    VStack(spacing: 22) {
-                        ForEach(rules, id: \.rule.id) { item in
-                            Button { editing = item.rule } label: {
-                                RecurringRow(
-                                    rule: item.rule,
-                                    next: item.next,
-                                    category: lookup[item.rule.categoryID],
-                                    listName: lists.count > 1 ? listName(item.rule.listID) : nil
-                                )
-                            }
-                            .buttonStyle(PressScaleStyle())
-                            .accessibilityHint(Text("Edita o detén la repetición"))
-                        }
-                    }
-                    .padding(.horizontal, Theme.contentMargin)
-                    .padding(.vertical, 12)
+                    list(items)
                 }
             }
         }
         .sheet(item: $editing) { RecurringEditorSheet(rule: $0) }
+    }
+
+    private func list(_ items: [Item]) -> some View {
+        let categories = CategoryLookup(categoryRecords.map(\.value))
+        return VStack(spacing: 22) {
+            ForEach(items) { item in
+                Button { editing = item.rule } label: {
+                    RecurringRow(
+                        rule: item.rule,
+                        next: item.next,
+                        category: categories[item.rule.categoryID],
+                        listName: lists.count > 1 ? listName(item.rule.listID) : nil
+                    )
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityHint(Text("Edita o detén la repetición"))
+            }
+        }
+        .padding(.horizontal, Theme.contentMargin)
+        .padding(.vertical, 12)
     }
 
     private func listName(_ id: ListID) -> String {

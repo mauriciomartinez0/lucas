@@ -1,6 +1,6 @@
 # ADR-0010: Capture Nequi movements in-app from Gmail, with PDF statement import as backup
 
-Status: accepted (2026-11-28). Changes the plan: email ingestion moves from the backend (Phase 4, optional) into the app (Phase 2).
+Status: **paused** (2026-12-25) by [ADR-0011](0011-minimal-single-screen-redesign.md); accepted 2026-11-28. Changes the plan: email ingestion moves from the backend (Phase 4, optional) into the app (Phase 2).
 
 ## Context
 - The user does not want Shortcuts automations; capture must be "inside the app".

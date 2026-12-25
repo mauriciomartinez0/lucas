@@ -1,4 +1,4 @@
-# Instalar Pulso en el iPhone (desde Linux)
+# Instalar Lucas en el iPhone (desde Linux)
 
 La app se compila en GitHub Actions (macOS + Xcode) y se instala desde Linux con
 [xtool](https://github.com/xtool-org/xtool), que la firma con tu cuenta gratuita de Apple (ver ADR-0002).
@@ -16,12 +16,14 @@ La app se compila en GitHub Actions (macOS + Xcode) y se instala desde Linux con
 
 ```bash
 cd ~/projects/Pulso
-gh run list --workflow ios.yml --branch main --status success -L 1   # anota el ID
+gh run list --workflow ios.yml --branch main --event push --status success -L 1   # anota el ID
 rm -f Pulso.ipa
 gh run download <ID> -n Pulso-ipa      # deja Pulso.ipa en la carpeta actual
 ```
 
-Sin `<ID>`, `gh run download -n Pulso-ipa` te deja elegir el run de forma interactiva.
+El archivo y los identificadores conservan el nombre interno "Pulso". No quites `--event push`: el repositorio es público
+y un pull request de otra persona también genera un IPA. Para probar otra rama tuya, lanza el build con
+`gh workflow run ios.yml --ref <rama>` y búscalo con `--branch <rama> --event workflow_dispatch`.
 
 ## 2. Instalar
 
@@ -41,42 +43,25 @@ vuelve a ejecutarla: la app y el widget crean el grupo a la vez y la segunda pet
 La primera vez iOS no deja abrir la app:
 Ajustes → General → VPN y gestión de dispositivos → (tu Apple ID) → **Confiar**.
 
-## 4. Comprobar el App Group
+## 4. Comprobar la instalación
 
-Abre Pulso → pestaña **Ajustes**. En la sección **Diagnóstico** debe aparecer:
+1. Registra un gasto con **+**.
+2. Añade el widget **Lucas → Presupuesto del mes** a la pantalla de inicio. Debe mostrar lo mismo que la app para la
+   lista Personal. Si dice "Abre Lucas para ver tus datos" aunque ya la abriste, el App Group no quedó en la firma: revisa la versión de xtool.
+3. Toca el micrófono y acepta los permisos de **micrófono** y **reconocimiento de voz**. Se reconoce en el iPhone: si
+   falta el idioma, actívalo en Ajustes → General → Teclado → Dictado.
 
-- **App Group**: `group.XTL-<id>.com.mauromm.pulso`
-- **Contenedor compartido**: **Disponible** (en verde). Si dice "No disponible", el App Group no quedó
-  en la firma; avísame con una captura.
+Al actualizar desde una versión con Gmail o Atajos, tus movimientos se conservan. Borra en Atajos las automatizaciones que
+usaban Pulso (el nombre anterior) y quita el acceso de Google en <https://myaccount.google.com/permissions>.
 
-Registra un gasto con el botón **+** y luego añade el widget **Pulso → Gastado este mes** a la pantalla
-de inicio: debe mostrar el mismo total que **Inicio** en la app.
+## Capturas de cada pantalla
 
-## 5. Probar la automatización de Mensajes
+El mismo build de CI deja un artefacto con todas las pantallas en claro, oscuro y texto grande:
 
-1. Abre **Atajos** → pestaña **Automatización** → **+** (Nueva automatización).
-2. Elige **Mensaje**.
-3. En **El mensaje contiene**, escribe `compra`. (Opcional: en **Remitente**, el número del banco.)
-4. Marca **Ejecutar inmediatamente** (y desactiva "Notificar al ejecutar" si quieres) → **Siguiente**.
-5. **Nueva automatización en blanco** → **Agregar acción** → busca **Pulso** →
-   **Registrar movimiento de Pulso**.
-6. Toca el campo **Texto del mensaje** y elige la variable **Entrada del atajo**
-   (Shortcut Input; si aparece "Mensaje", usa su propiedad **Contenido**).
-7. Guarda.
-
-Prueba: pide a alguien (o envíate desde otro dispositivo) un SMS/iMessage que contenga la palabra
-`compra`, por ejemplo `Bancolombia: compra por $45.900 en EXITO`. Sin abrir la app:
-
-- Debe aparecer el aviso de Atajos con **"Mensaje guardado en Pulso para revisar"**.
-- Al abrir Pulso, **Inicio** muestra el indicador **Por revisar** (signo de pregunta) con el número de
-  mensajes recibidos. Pulso todavía no guarda el texto del mensaje ni lo convierte en movimiento: eso llega
-  en la fase 2 (lector de mensajes).
-
-También puedes probar la acción a mano: Atajos → nuevo atajo → acción **Registrar movimiento de Pulso**
-con un texto fijo → ▶︎.
+```bash
+gh run download <ID> -n screenshots -D capturas
+```
 
 ## Problemas comunes
 
-- **La acción no aparece en Atajos**: abre Pulso una vez y espera unos segundos; si sigue sin aparecer,
-  reinicia el iPhone. El build de CI verifica que `Metadata.appintents` esté dentro de la app.
 - **Límite de apps**: la cuenta gratuita permite 3 App IDs activos; Pulso usa 2 (app + widget).

@@ -1,5 +1,9 @@
 # Conectar Gmail (Nequi)
 
+> **En pausa desde el 25 de diciembre de 2026** ([ADR-0011](adr/0011-minimal-single-screen-redesign.md)). La app actual
+> no tiene esta conexión; la guía solo sirve para la rama `phase-2-capture`. Si ya la habías conectado, quita el acceso en
+> <https://myaccount.google.com/permissions>.
+
 Pulso puede leer los correos que te envía Nequi y registrar tus movimientos (ADR-0010). Para eso necesitas un
 **ID de cliente de Google** propio. Es gratis y se configura una sola vez. Sin él la app funciona igual y en
 Ajustes → Conexiones → Gmail (Nequi) aparece **No configurado**.

@@ -1,6 +1,6 @@
 # ADR-0004: Parser on device, mirrored in the backend via shared fixtures
 
-Status: accepted
+Status: **paused** (2026-12-25) with bank automation, see [ADR-0011](0011-minimal-single-screen-redesign.md)
 
 **Decision.** The parser runs on the iPhone (SMS text never leaves the device). `parser-spec/fixtures/*.json`
 holds `{ input: {text, sender?, date?}, expected: {...} | null }`; every fixture is marked `"synthetic": true` until

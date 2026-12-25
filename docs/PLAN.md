@@ -1,6 +1,8 @@
 # Pulso — Phase 0 plan
 
-Status: **approved 2026-11-28**.
+Status: **approved 2026-11-28**, amended 2026-12-25 by [ADR-0011](adr/0011-minimal-single-screen-redesign.md): the
+interface is redesigned (Phase 2R) and bank automation (Phase 2) is paused. The app's visible name is now **Lucas**; "Pulso" remains as the internal name. Sections 1 and 2 describe the original
+plan; the Shortcuts, parser and Share Extension parts do not apply while it is paused.
 
 ## 1. Constraints verified before planning (2026-11-28)
 
@@ -64,7 +66,8 @@ by an agent that did not write the code, then a summary to you (what was done, h
 | 0 Plan | This document, ADRs, assumptions | — | **Your approval** |
 | 1a Spike | Minimal Xcode-on-CI pipeline: app + widget + intent → unsigned IPA → `xtool install` on your iPhone; verify App Group derivation and that the intent shows in Shortcuts | DevOps Automator ∥ Mobile App Builder | The test intent runs from a Message automation on your phone |
 | 1 Local core | PulsoCore (money, models), SwiftData store, 4 tabs, manual entry sheet (<5 s), categories, budgets, String Catalog es-CO | Mobile App Builder ∥ UI Designer (design spec first) ∥ Software Architect (PulsoCore) | Full use offline; core tests green |
-| 2 Capture | **Nequi from Gmail in-app + PDF statement import (ADR-0010)**, parser + fixtures, Share Extension, paste, review queue, learning rules. Shortcuts intents stay optional | Parser engineer (general-purpose) ∥ Mobile App Builder; QA (fixtures + tests) | A real Nequi email is imported after connecting Gmail; a statement PDF imports with dedupe; parser tests green on Swift (Java mirror in Phase 3) |
+| 2 Capture (**paused**, branch `phase-2-capture`) | **Nequi from Gmail in-app + PDF statement import (ADR-0010)**, parser + fixtures, Share Extension, paste, review queue, learning rules. Shortcuts intents stay optional | Parser engineer (general-purpose) ∥ Mobile App Builder; QA (fixtures + tests) | A real Nequi email is imported after connecting Gmail; a statement PDF imports with dedupe; parser tests green on Swift (Java mirror in Phase 3) |
+| 2R Redesign | Single screen, entry by hand and voice, lists, tags, recurring movements, simple/advanced mode, budget widget ([SPEC](design/SPEC.md)) | Parallel agents per area; reviewers that did not write the code | Core tests green; every screen reviewed in the CI screenshots; a Phase 2 store opens with its data |
 | 3 Backend | Spring Boot API /v1, Flyway migrations + seed, all middlewares, OpenAPI, Docker Compose | Backend Architect ∥ Technical Writer (docs/OpenAPI); then Application Security Engineer | `docker compose up` works; suite passes |
 | 4 Sync & extras | Auth by email one-time code (ADR-0008), /sync LWW per field, widget, CSV export, delete-all | Backend Architect ∥ Mobile App Builder | Two devices/simulators converge; export opens in Numbers |
 | 5 Final | QA, accessibility (VoiceOver, Dynamic Type), security, README from zero | Code Reviewer + UI Finish-Gate Reviewer + Application Security Engineer (none wrote the code) | All acceptance criteria re-checked |

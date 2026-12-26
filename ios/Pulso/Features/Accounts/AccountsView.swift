@@ -193,6 +193,7 @@ struct AccountEditorSheet: View {
                     }
             }
         }
+        .presentationDetents([Theme.fullSheet])
     }
 
     private func save(_ validName: String) {

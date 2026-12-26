@@ -189,6 +189,7 @@ struct SettingsPrimaryButton: View {
                 .font(Theme.bodyBold)
                 .foregroundStyle(isEnabled ? Theme.background : Theme.inkSecondary)
                 .padding(.vertical, 8)
+                .padding(.horizontal, 20)
                 .frame(maxWidth: .infinity, minHeight: 54)
                 .background(Capsule().fill(isEnabled ? Theme.primaryButton : Theme.fill))
                 .contentShape(Capsule())

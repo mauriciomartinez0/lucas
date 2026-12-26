@@ -81,6 +81,7 @@ struct TransferSheet: View {
                     }
             }
         }
+        .presentationDetents([Theme.fullSheet])
         .onAppear {
             guard editing == nil, to == nil else { return }
             if from == nil { from = accounts.first?.id }

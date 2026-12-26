@@ -12,7 +12,7 @@ struct ToastHost: ViewModifier {
     @State private var topInset: CGFloat = 0
 
     /// Distance from the top of the screen, like the Dynamic Island.
-    private static let screenGap: CGFloat = 12
+    private static let screenGap: CGFloat = 10
     private static let fade: CGFloat = 38
 
     func body(content: Content) -> some View {

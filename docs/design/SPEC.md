@@ -115,7 +115,7 @@ Three pages: large emoji circle, 34 extra bold title, one sentence. Dark capsule
 
 ### 3.6 Banner
 
-After saving, a black banner grows out of the top of the screen (12 from its edges, over the status bar, corners 48)
+After saving, a black banner grows out of the top of the screen (12 from its sides, 10 from the top, over the status bar, corners 48)
 with the movement as a row; its last 38 fade over a blur. Short messages with "Deshacer" use
 the same banner. It leaves after 4 s (8 s with an action), on tap or on swipe up; with VoiceOver or Switch Control, a banner
 with an action stays until it is dismissed.

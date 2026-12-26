@@ -33,7 +33,8 @@ struct PeriodSheet: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(480), .large])
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [Theme.fullSheet] : [.height(480), Theme.fullSheet])
+        .presentationDragIndicator(.hidden)
         .presentationCornerRadius(36)
         .presentationBackground(Theme.surface)
     }

@@ -103,6 +103,9 @@ struct RootView: View {
             }
             .onAppear {
                 if !hasSeenOnboarding { app.isOnboardingPresented = true }
+                #if DEBUG
+                DemoData.showBanner(in: toasts)
+                #endif
             }
     }
 }

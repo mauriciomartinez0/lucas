@@ -33,7 +33,7 @@ struct VoiceReviewSheet: View {
             VStack(spacing: 0) {
                 VStack(spacing: 2) {
                     Text(verbatim: entry.title.isEmpty ? category.name : entry.title)
-                        .font(Theme.font(28, .bold, relativeTo: .title))
+                        .font(Theme.font(28, .extraBold, relativeTo: .title))
                         .lineLimit(3)
                         .minimumScaleFactor(0.7)
                     amount
@@ -108,7 +108,7 @@ struct VoiceReviewSheet: View {
         let value = entry.amount ?? .zero()
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(verbatim: MoneyFormatter.numberString(value))
-                .font(Theme.font(28, .bold, relativeTo: .title))
+                .font(Theme.font(28, .extraBold, relativeTo: .title))
             Text(verbatim: "$")
                 .font(Theme.font(24, .light, relativeTo: .title))
         }
@@ -129,7 +129,7 @@ struct VoiceReviewSheet: View {
     }
 
     private var chips: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             chip(fill: Theme.tagChip) { isEditingTags = true } label: {
                 Image(systemName: "tag")
                     .font(.system(size: 14, weight: .semibold))
@@ -168,12 +168,12 @@ struct VoiceReviewSheet: View {
         @ViewBuilder label: () -> some View
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 7, content: label)
+            HStack(spacing: 6, content: label)
                 .font(Theme.font(14, .bold, relativeTo: .subheadline))
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.horizontal, 15)
+                .padding(.horizontal, 12)
                 .frame(minHeight: 40)
                 .background {
                     Capsule().fill(fill).strokeBorder(Theme.outline, lineWidth: 1)

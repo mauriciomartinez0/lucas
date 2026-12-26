@@ -53,7 +53,7 @@ struct RecurringView: View {
                         rule: item.rule,
                         next: item.next,
                         category: categories[item.rule.categoryID],
-                        listName: lists.count > 1 ? listName(item.rule.listID) : nil
+                        listName: item.rule.listID == .personal ? nil : listName(item.rule.listID)
                     )
                 }
                 .buttonStyle(PressScaleStyle())

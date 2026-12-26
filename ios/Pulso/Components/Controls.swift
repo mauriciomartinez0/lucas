@@ -54,7 +54,7 @@ struct SheetHeader<Actions: View>: View {
     @ViewBuilder var actions: Actions
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 4) {
             Text(title)
                 .font(Theme.title)
                 .foregroundStyle(Theme.ink)

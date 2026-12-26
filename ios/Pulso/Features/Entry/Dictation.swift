@@ -138,6 +138,11 @@ final class Dictation {
         request = nil
     }
 
+    #if DEBUG
+    /// For the CI screenshots.
+    func showSample() { state = .listening }
+    #endif
+
     // MARK: Private
 
     private func stopAudio() {

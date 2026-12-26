@@ -114,20 +114,22 @@ struct SettingsRow<Trailing: View>: View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 19))
-        layout {
-            EmojiCircle(emoji: emoji, tint: tint)
-            VStack(alignment: .leading, spacing: 1) {
-                title
-                    .font(Theme.bodyBold)
-                    .foregroundStyle(titleColor)
-                if let subtitle {
-                    subtitle
-                        .font(Theme.font(13, relativeTo: .footnote))
-                        .foregroundStyle(Theme.inkSecondary)
+        HStack(spacing: 12) {
+            layout {
+                EmojiCircle(emoji: emoji, tint: tint)
+                VStack(alignment: .leading, spacing: 1) {
+                    title
+                        .font(Theme.bodyBold)
+                        .foregroundStyle(titleColor)
+                    if let subtitle {
+                        subtitle
+                            .font(Theme.font(13, relativeTo: .footnote))
+                            .foregroundStyle(Theme.inkSecondary)
+                    }
                 }
+                .multilineTextAlignment(.leading)
             }
-            .multilineTextAlignment(.leading)
-            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            Spacer(minLength: 0)
             trailing
         }
         .frame(maxWidth: .infinity, alignment: .leading)

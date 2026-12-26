@@ -140,6 +140,7 @@ final class ToastCenter {
         _ message: String,
         saved: SavedMovement? = nil,
         actionTitle: String? = String(localized: "Deshacer"),
+        seconds: UInt64? = nil,
         action: (@MainActor () -> Void)? = nil
     ) {
         let item = Item(
@@ -157,7 +158,7 @@ final class ToastCenter {
         } else {
             Announcer.post(message)
         }
-        let seconds: UInt64 = item.action == nil ? 4 : 8
+        let seconds = seconds ?? (item.action == nil ? 4 : 8)
         let id = item.id
         dismissTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)

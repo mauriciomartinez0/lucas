@@ -38,7 +38,7 @@ struct ModelsTests {
 
     @Test func defaultCategoryStyleMatchesDesignSpec() {
         #expect(DefaultCategories.all.map(\.colorHex) == [
-            "#E1F294", "#FDDBB5", "#FFD5D6", "#EFE1C6", "#FEF3D3", "#FFCFC4",
+            "#E1F294", "#FDDBB5", "#FFD5D6", "#EFE1C6", "#FEF7E5", "#FFCFC4",
             "#CBCAC6", "#FED2DF", "#CBE7FF", "#CDEFD8", "#E4DCF8",
         ])
         #expect(DefaultCategories.all.map(\.emoji) == ["🥑", "🍔", "🚗", "🏠", "💡", "💊", "🎮", "🛍️", "📚", "💸", "📦"])

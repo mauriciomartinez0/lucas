@@ -102,7 +102,7 @@ struct EntrySheet: View {
             bottomBar
         }
         .background(Theme.background.ignoresSafeArea())
-        .presentationDetents([.large])
+        .presentationDetents([Theme.fullSheet])
         .presentationDragIndicator(.hidden)
         .presentationCornerRadius(36)
         .presentationBackground(Theme.background)

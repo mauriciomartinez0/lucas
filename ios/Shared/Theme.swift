@@ -24,6 +24,8 @@ enum Theme {
     static let inkSecondaryOnTint = Color(hex: 0x161618).opacity(0.68)
     /// Microphone button and "minus" badges. White glyphs only.
     static let coral = dynamic(0xF05B55, 0xF05B55)
+    /// The button that finishes a dictation.
+    static let voiceConfirm = Color(hex: 0xD0201A)
     /// Text that means "over budget" or "delete" (4.5:1 or more on `background`).
     static let negativeText = dynamic(0xD03B35, 0xFF7A73)
     /// "Plus" badges.
@@ -51,6 +53,9 @@ enum Theme {
     static let control: CGFloat = 44
     static let rowIcon: CGFloat = 55
 
+    /// As tall as `.large`, but iOS doesn't shrink the screen behind it into a card on black.
+    static let fullSheet = PresentationDetent.fraction(0.999)
+
     // MARK: Fonts
 
     enum Weight: String {
@@ -64,7 +69,7 @@ enum Theme {
     }
 
     /// Sheet titles: "Tus listas".
-    static let title = font(24, .bold, relativeTo: .title2)
+    static let title = font(24, .extraBold, relativeTo: .title2)
     /// Row titles, amounts and buttons.
     static let bodyBold = font(16, .bold)
     static let body = font(16)

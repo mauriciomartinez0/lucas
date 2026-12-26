@@ -23,7 +23,7 @@ public enum DefaultCategories {
         public static let restaurants = "#FDDBB5"
         public static let transport = "#FFD5D6"
         public static let home = "#EFE1C6"
-        public static let utilities = "#FEF3D3"
+        public static let utilities = "#FEF7E5"
         public static let health = "#FFCFC4"
         public static let entertainment = "#CBCAC6"
         public static let shopping = "#FED2DF"

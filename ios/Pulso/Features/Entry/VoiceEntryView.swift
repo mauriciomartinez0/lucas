@@ -41,6 +41,10 @@ struct VoiceEntryView: View {
         // Status bar and controls are drawn on dark colors in both appearances.
         .preferredColorScheme(.dark)
         .task(id: attempt) {
+            #if DEBUG
+            // The simulator has no on-device Spanish.
+            if DemoData.screen == .voiceListening { return dictation.showSample() }
+            #endif
             await letVoiceOverFinish()
             guard !Task.isCancelled else { return }
             await dictation.start(vocabulary: vocabulary())
@@ -109,7 +113,7 @@ struct VoiceEntryView: View {
                     .frame(width: 64, height: 64)
                     .background {
                         Circle()
-                            .fill(Theme.coral)
+                            .fill(Theme.voiceConfirm)
                             .strokeBorder(.white.opacity(0.35), lineWidth: 1)
                     }
                     .contentShape(Circle())

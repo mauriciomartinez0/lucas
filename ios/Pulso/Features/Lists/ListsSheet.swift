@@ -55,7 +55,8 @@ struct ListsSheet: View {
         .saveFailureAlert()
         .settingsSheetStyle()
         // As tall as its lists, like the design; it can be pulled up when they don't fit.
-        .presentationDetents([.height(110 + rowHeight * CGFloat(max(records.count, 2))), .large])
+        .presentationDetents([.height(110 + rowHeight * CGFloat(max(records.count, 2))), Theme.fullSheet])
+        .presentationDragIndicator(.hidden)
         .sheet(item: $editor) { editor in
             switch editor {
             case .new: ListEditorSheet(list: nil, nextOrder: nextOrder)

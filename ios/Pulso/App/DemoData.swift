@@ -15,6 +15,8 @@ enum DemoData {
         case entryNew = "entry-new"
         case entryEdit = "entry-edit"
         case voice
+        case voiceListening = "voice-listening"
+        case toast, undo
         case voiceReview = "voice-review"
         case lists
         case period
@@ -45,12 +47,12 @@ enum DemoData {
         }
         switch screen {
         // HomeView reads `.search` itself.
-        case .homeSimple, .homeAdvanced, .search, .onboarding: break
+        case .homeSimple, .homeAdvanced, .search, .onboarding, .toast, .undo: break
         case .entryNew: app.addMovement()
         case .entryEdit:
             let records = try? app.container?.mainContext.fetch(FetchDescriptor<TransactionRecord>())
             if let record = records?.first(where: { $0.merchant == "Taxi al aeropuerto" }) { app.edit(record) }
-        case .voice: app.isVoicePresented = true
+        case .voice, .voiceListening: app.isVoicePresented = true
         case .voiceReview:
             app.sheet = .voiceReview(ParsedEntry(
                 title: "Tacos afuera", amount: pesos(23_500), date: now,
@@ -64,6 +66,23 @@ enum DemoData {
         case .recurring: app.sheet = .settings(.recurring)
         }
         return app
+    }
+
+    /// The banner of `screen`, if it is about one.
+    static func showBanner(in toasts: ToastCenter) {
+        switch screen {
+        case .toast:
+            let transaction = CoreTransaction(
+                amount: pesos(23_500), date: .now, merchant: "Tacos afuera",
+                categoryID: DefaultCategories.restaurantsID, tags: ["cena"]
+            )
+            let category = CategoryLookup(DefaultCategories.all)[transaction.categoryID]
+            toasts.show("Movimiento guardado", saved: .init(category: category, transaction: transaction), seconds: 60)
+        case .undo:
+            toasts.show("Movimiento eliminado", seconds: 60) {}
+        default:
+            break
+        }
     }
 
     /// Overrides for this process only (the argument domain is never written to disk).

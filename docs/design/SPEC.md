@@ -41,6 +41,8 @@ Money: hero `3.646.350` + small light `$`; rows `$ 70.000`; bars `1,16M`, `829k`
 
 ## 3. Screens
 
+Full-height sheets use `Theme.fullSheet`: the home screen stays dimmed behind them instead of shrinking on black.
+
 ### 3.1 Home
 
 - Header (margin 16, 13 below the safe area): list pill, height 44, "Personal ⌄" 16 bold; on the right the
@@ -113,7 +115,8 @@ Three pages: large emoji circle, 34 extra bold title, one sentence. Dark capsule
 
 ### 3.6 Banner
 
-After saving, a near-black banner drops from the top with the movement as a row. Short messages with "Deshacer" use
+After saving, a black banner grows out of the top of the screen (12 from its edges, over the status bar, corners 48)
+with the movement as a row; its last 38 fade over a blur. Short messages with "Deshacer" use
 the same banner. It leaves after 4 s (8 s with an action), on tap or on swipe up; with VoiceOver or Switch Control, a banner
 with an action stays until it is dismissed.
 

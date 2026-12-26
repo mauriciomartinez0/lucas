@@ -60,6 +60,8 @@ struct SettingsSheet: View {
         .toastHost()
         .saveFailureAlert()
         .settingsSheetStyle()
+        .presentationDetents([Theme.fullSheet])
+        .presentationDragIndicator(.hidden)
         .fullScreenCover(isPresented: $isIntroductionPresented) {
             OnboardingView { isIntroductionPresented = false }
         }

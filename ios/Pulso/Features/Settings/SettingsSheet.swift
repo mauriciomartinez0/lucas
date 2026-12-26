@@ -6,7 +6,7 @@ import UIKit
 /// Ajustes (docs/design/SPEC.md §3.4).
 struct SettingsSheet: View {
     enum Route: Hashable {
-        case categories, budgets, recurring, privacy
+        case accounts, account(AccountID), categories, budgets, recurring, privacy
     }
 
     @Environment(AppModel.self) private var app
@@ -16,6 +16,7 @@ struct SettingsSheet: View {
     @Query private var categories: [CategoryRecord]
     @Query(filter: RecordQueries.activeBudgets) private var budgets: [BudgetRecord]
     @Query private var rules: [RecurringRecord]
+    @Query(sort: \AccountRecord.sortOrder) private var accounts: [AccountRecord]
 
     @State private var path: [Route]
     @State private var isIntroductionPresented = false
@@ -25,7 +26,13 @@ struct SettingsSheet: View {
     @State private var eraseFailed = false
 
     init(route: Route? = nil) {
-        _path = State(initialValue: route.map { [$0] } ?? [])
+        let path: [Route] = switch route {
+        case nil: []
+        // One account sits on top of the list of accounts.
+        case .account(let id): [.accounts, .account(id)]
+        case let route?: [route]
+        }
+        _path = State(initialValue: path)
     }
 
     var body: some View {
@@ -49,6 +56,8 @@ struct SettingsSheet: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
                 switch route {
+                case .accounts: AccountsView()
+                case .account(let id): AccountDetailView(id: id)
                 case .categories: CategoriesView()
                 case .budgets: BudgetsView()
                 case .recurring: RecurringView()
@@ -87,6 +96,12 @@ struct SettingsSheet: View {
 
     private var pages: some View {
         VStack(spacing: 20) {
+            link(
+                .accounts, emoji: "💳", title: "Cuentas",
+                subtitle: accounts.isEmpty
+                    ? Text("Tus bancos, tarjetas y efectivo")
+                    : Text(verbatim: accounts.map(\.name).joined(separator: ", "))
+            )
             link(.categories, emoji: "🗂️", title: "Categorías", subtitle: visibleCategories == 1 ? Text("1 visible") : Text("\(visibleCategories) visibles"))
             if isAdvanced {
                 link(
@@ -134,7 +149,7 @@ struct SettingsSheet: View {
             }
             Button("Cancelar", role: .cancel) {}
         } message: {
-            Text("Se eliminan de este iPhone todos tus movimientos, listas, presupuestos, recurrentes y categorías propias. No se puede deshacer.")
+            Text("Se eliminan de este iPhone todos tus movimientos, cuentas, listas, presupuestos, recurrentes y categorías propias. No se puede deshacer.")
         }
         .alert("Confirma que quieres borrar todo", isPresented: $isTypingConfirmation) {
             TextField("BORRAR", text: $confirmationText)
@@ -224,7 +239,7 @@ private struct PrivacyView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     block(
                         "Se quedan en tu iPhone",
-                        "No necesitas cuenta y la app no envía tus movimientos a ningún servidor. Si usas la copia de seguridad de iCloud, Apple los incluye en ella."
+                        "No necesitas registrarte y la app no envía tus movimientos a ningún servidor. Si usas la copia de seguridad de iCloud, Apple los incluye en ella."
                     )
                     block(
                         "Tu voz también",

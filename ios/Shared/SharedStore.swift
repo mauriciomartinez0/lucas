@@ -35,16 +35,22 @@ enum SharedStore {
     /// a new name avoids migrating spike data (see `removeSpikeStore`).
     private static let storeName = "Pulso"
 
-    static func makeContainer() throws -> ModelContainer {
-        let schema = Schema([
+    static var schema: Schema {
+        Schema([
             TransactionRecord.self,
             CategoryRecord.self,
             BudgetRecord.self,
             ListRecord.self,
             RecurringRecord.self,
+            AccountRecord.self,
+            TransferRecord.self,
             PendingMessage.self,
             SyncStateRecord.self,
         ])
+    }
+
+    static func makeContainer() throws -> ModelContainer {
+        let schema = Self.schema
         let configuration: ModelConfiguration
         if let groupIdentifier, usesAppGroup {
             configuration = ModelConfiguration(
@@ -73,7 +79,7 @@ enum SharedStore {
 
     /// Which version of the store the app has finished preparing. The widget waits for it, so an update is
     /// never migrated by both at once, or by an extension that iOS may stop halfway.
-    private static let preparedVersion = 2
+    private static let preparedVersion = 3
     private static var groupDefaults: UserDefaults? { groupIdentifier.flatMap(UserDefaults.init(suiteName:)) }
 
     static var isPrepared: Bool { groupDefaults?.integer(forKey: "preparedStoreVersion") == preparedVersion }
@@ -135,6 +141,8 @@ enum SharedStore {
         try context.delete(model: BudgetRecord.self)
         try context.delete(model: ListRecord.self)
         try context.delete(model: RecurringRecord.self)
+        try context.delete(model: AccountRecord.self)
+        try context.delete(model: TransferRecord.self)
         try context.delete(model: PendingMessage.self)
         try context.delete(model: SyncStateRecord.self)
         try context.delete(model: CategoryRecord.self)

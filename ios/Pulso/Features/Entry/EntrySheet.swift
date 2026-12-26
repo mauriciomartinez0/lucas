@@ -15,6 +15,7 @@ struct EntrySheet: View {
 
     @Query(sort: \CategoryRecord.sortOrder) private var categoryRecords: [CategoryRecord]
     @Query(sort: \ListRecord.sortOrder) private var listRecords: [ListRecord]
+    @Query(sort: \AccountRecord.sortOrder) private var accountRecords: [AccountRecord]
 
     private enum Field: Hashable {
         case title, amount, tag
@@ -31,6 +32,8 @@ struct EntrySheet: View {
     @State private var tags: [String] = []
     @State private var tagText = ""
     @State private var listID = ListID.personal
+    @State private var accountID: AccountID?
+    @State private var hasPickedAccount = false
 
     /// Movements that teach categories and tags; read once, when the screen opens.
     @State private var history: [CoreTransaction] = []
@@ -57,7 +60,8 @@ struct EntrySheet: View {
             note: editedRecord?.note,
             categoryID: categoryID,
             tags: TagEditing.adding(tagText, to: tags),
-            listID: listID
+            listID: listID,
+            accountID: accountID
         )
     }
 
@@ -66,9 +70,10 @@ struct EntrySheet: View {
         // What was dictated is lost if the screen closes.
         if case .prefilled = request.mode { return true }
         var current = draft
-        // A suggested category or another date alone is nothing to lose in a new movement.
+        // A suggested category or account, or another date, is nothing to lose in a new movement.
         if editedRecord == nil {
             current.categoryID = initialDraft.categoryID
+            current.accountID = initialDraft.accountID
             current.date = initialDraft.date
         }
         return current != initialDraft || (frequency != nil && editedRecord != nil)
@@ -113,7 +118,8 @@ struct EntrySheet: View {
             if old == .tag { commitTag() }
         }
         .task(id: title) { await suggestCategory() }
-        .onChange(of: kind) { applySuggestedCategory() }
+        .onChange(of: kind) { applySuggestions() }
+        .onChange(of: listID) { applySuggestedAccount() }
         .sheet(isPresented: $isPickingCategory) {
             CategoryPickerSheet(selection: categoryID) { id in
                 categoryID = id
@@ -177,8 +183,23 @@ struct EntrySheet: View {
                 .padding(.top, 6)
             if let amountError { FieldError(error: amountError).padding(.top, 2) }
 
-            categoryButton
-                .padding(.top, 18)
+            Group {
+                if accountRecords.isEmpty {
+                    categoryButton
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            categoryButton
+                            accountMenu
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            categoryButton
+                            accountMenu
+                        }
+                    }
+                }
+            }
+            .padding(.top, 18)
         }
     }
 
@@ -240,8 +261,9 @@ struct EntrySheet: View {
                 .accessibilityInputLabels([Text(verbatim: listName), Text("Lista")])
             }
 
-            // In simple mode it only shows up for income that was dictated or saved before.
-            if isAdvanced || kind == .income {
+            // In simple mode it only shows up for income that was dictated or saved before, and with accounts:
+            // their balance needs what comes in.
+            if isAdvanced || kind == .income || !accountRecords.isEmpty {
                 Menu {
                     Picker("Tipo", selection: $kind) {
                         Text("Gasto").tag(TransactionKind.expense)
@@ -268,25 +290,38 @@ struct EntrySheet: View {
             focus = nil
             isPickingCategory = true
         } label: {
-            HStack(spacing: 9) {
-                Text(verbatim: category.emoji).font(.system(size: 20))
-                Text(verbatim: category.name)
-                    .font(Theme.bodyBold)
-                    .contentTransition(.opacity)
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
-            }
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 42)
-            .background(Capsule().strokeBorder(Theme.ink, lineWidth: 1.5))
-            .frame(minHeight: Theme.control)
-            .contentShape(Capsule())
+            EntryCapsuleLabel(emoji: category.emoji, text: category.name, systemImage: "chevron.right")
         }
         .buttonStyle(PressScaleStyle())
         .animation(.easeOut(duration: 0.2), value: categoryID)
         .accessibilityLabel(Text("Categoría"))
         .accessibilityValue(Text(verbatim: category.name))
         .accessibilityInputLabels([Text(verbatim: category.name), Text("Categoría")])
+    }
+
+    private var account: Account? { accountRecords.first { $0.id == accountID?.rawValue }?.value }
+
+    private var accountMenu: some View {
+        let name = account?.name ?? String(localized: "Sin cuenta")
+        let selection = Binding {
+            accountID
+        } set: { id in
+            accountID = id
+            hasPickedAccount = true
+        }
+        return Menu {
+            Picker("Cuenta", selection: selection) {
+                ForEach(accountRecords.map(\.value)) { account in
+                    Text(verbatim: account.emoji + " " + account.name).tag(AccountID?.some(account.id))
+                }
+                Text("Sin cuenta").tag(AccountID?.none)
+            }
+        } label: {
+            EntryCapsuleLabel(emoji: account?.emoji, text: name, systemImage: "chevron.down")
+        }
+        .accessibilityLabel(Text("Cuenta"))
+        .accessibilityValue(Text(verbatim: name))
+        .accessibilityInputLabels([Text(verbatim: name), Text("Cuenta")])
     }
 
     // MARK: Bottom bar
@@ -339,6 +374,7 @@ struct EntrySheet: View {
         switch request.mode {
         case .new:
             listID = EntryContext.currentList(app.listID, among: listRecords)
+            applySuggestedAccount()
             focus = .title
         case .prefilled(let entry):
             listID = EntryContext.currentList(app.listID, among: listRecords)
@@ -352,6 +388,9 @@ struct EntrySheet: View {
                 categoryID = id
                 hasPickedCategory = true
             }
+            accountID = entry.accountID
+            hasPickedAccount = entry.accountID != nil
+            applySuggestedAccount()
             focus = entry.amount == nil ? .amount : nil
         case .edit(let record):
             let value = record.value
@@ -363,6 +402,8 @@ struct EntrySheet: View {
             hasPickedCategory = true
             tags = value.tags
             listID = value.listID
+            accountID = value.accountID
+            hasPickedAccount = true
             existingRule = EntryContext.rule(of: value, in: context)?.frequency
         }
         initialDraft = draft
@@ -371,22 +412,38 @@ struct EntrySheet: View {
     /// "Almuerzo 15 mil" typed as title: the amount goes to its field.
     private func moveAmountOutOfTitle() {
         guard editedRecord == nil, input.isEmpty else { return }
-        let parsed = EntryParser.parse(title, history: history, now: .now)
+        let parsed = EntryParser.parse(title, history: history, accounts: accountRecords.map(\.value), now: .now)
         guard let amount = parsed.amount, parsed.isAmountCertain, amount.isPositive, amount <= ManualEntryDraft.maxAmount else { return }
         title = parsed.title
         input = AmountInput(amount)
         tags = Tags.normalized(tags + parsed.tags)
         if parsed.kind == .income { kind = .income }
         if frequency == nil { frequency = parsed.frequency }
+        if let id = parsed.accountID, !hasPickedAccount {
+            accountID = id
+            hasPickedAccount = true
+        }
         if CalendarDay(containing: parsed.date) != CalendarDay(containing: .now) { date = parsed.date }
     }
 
     private func suggestCategory() async {
-        guard !hasPickedCategory, initialDraft != nil else { return }
+        guard !hasPickedCategory || !hasPickedAccount, initialDraft != nil else { return }
         // Wait for a pause in typing.
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled else { return }
+        applySuggestions()
+    }
+
+    private func applySuggestions() {
         applySuggestedCategory()
+        applySuggestedAccount()
+    }
+
+    private func applySuggestedAccount() {
+        guard !hasPickedAccount else { return }
+        accountID = AccountLedger.suggestedAccount(
+            for: title, kind: kind, listID: listID, history: history, accounts: accountRecords.map(\.value)
+        )
     }
 
     private func applySuggestedCategory() {
@@ -419,7 +476,7 @@ struct EntrySheet: View {
 
     private func save() {
         moveAmountOutOfTitle()
-        applySuggestedCategory()
+        applySuggestions()
         commitTag()
         triedToSave = true
         if let error = errors.first {
@@ -452,6 +509,7 @@ struct EntrySheet: View {
         value.categoryID = draft.categoryID
         value.tags = Tags.normalized(draft.tags)
         value.listID = draft.listID
+        value.accountID = draft.accountID
         value.status = .confirmed
         record.apply(value, now: .now)
         if let frequency {
@@ -463,6 +521,7 @@ struct EntrySheet: View {
                 categoryID: value.categoryID,
                 tags: value.tags,
                 listID: value.listID,
+                accountID: value.accountID,
                 frequency: frequency,
                 start: value.date
             )
@@ -494,6 +553,11 @@ enum EntryContext {
         records.contains { $0.id == id.rawValue } ? id : .personal
     }
 
+    static func accounts(in context: ModelContext) -> [Account] {
+        let records = try? context.fetch(FetchDescriptor<AccountRecord>(sortBy: [SortDescriptor(\.sortOrder)]))
+        return (records ?? []).map(\.value)
+    }
+
     /// The rule that created `transaction`, if it still exists.
     static func rule(of transaction: CoreTransaction, in context: ModelContext) -> RecurringRule? {
         guard let externalID = transaction.externalID,
@@ -516,6 +580,29 @@ enum EntryContext {
         )
         if !isSaved { app.saveFailed = false }
         return isSaved
+    }
+}
+
+/// Outlined capsule for the category and the account.
+private struct EntryCapsuleLabel: View {
+    let emoji: String?
+    let text: String
+    let systemImage: String
+
+    var body: some View {
+        HStack(spacing: 9) {
+            if let emoji { Text(verbatim: emoji).font(.system(size: 20)) }
+            Text(verbatim: text)
+                .font(Theme.bodyBold)
+                .contentTransition(.opacity)
+            Image(systemName: systemImage).font(.system(size: 11, weight: .bold))
+        }
+        .foregroundStyle(Theme.ink)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 42)
+        .background(Capsule().strokeBorder(Theme.ink, lineWidth: 1.5))
+        .frame(minHeight: Theme.control)
+        .contentShape(Capsule())
     }
 }
 

@@ -68,7 +68,8 @@ struct HomeMovements: View {
                 amount: transaction.amount,
                 kind: transaction.kind,
                 showsSign: content.isAdvanced,
-                isRecurring: transaction.isRecurring
+                isRecurring: transaction.isRecurring,
+                accountName: content.accountName(transaction.accountID)
             )
             .padding(.vertical, 8)
             .padding(.horizontal, Theme.contentMargin)

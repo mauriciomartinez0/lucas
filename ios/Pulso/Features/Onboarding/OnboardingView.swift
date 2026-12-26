@@ -29,7 +29,7 @@ struct OnboardingView: View {
             emoji: "🔒",
             tint: DefaultCategories.Palette.education,
             title: "Tus datos se quedan contigo",
-            text: "Todo se guarda en tu iPhone, sin crear una cuenta. Tu voz tampoco sale de él."
+            text: "Todo se guarda en tu iPhone, sin registrarte. Tu voz tampoco sale de él."
         ),
     ]
 

@@ -1,7 +1,7 @@
 # Lucas
 
-Minimal expense tracker for iPhone (es-CO, pesos): write or dictate a movement and see the month at a glance.
-There is no account and the app sends nothing to a server; iCloud backups, if on, include its data.
+Minimal expense tracker for iPhone (es-CO, pesos): write or dictate a movement, see the month at a
+glance and the balance of each bank account or card. There is no sign-up and the app sends nothing to a server; iCloud backups, if on, include its data.
 
 The project started as "Pulso": the targets, bundle ID and `pulso://` links keep that name.
 

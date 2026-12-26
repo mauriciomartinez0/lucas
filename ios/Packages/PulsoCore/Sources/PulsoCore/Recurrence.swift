@@ -26,6 +26,7 @@ public struct RecurringRule: Sendable, Hashable, Identifiable {
     public var categoryID: CategoryID
     public var tags: [String]
     public var listID: ListID
+    public var accountID: AccountID?
     public var frequency: RecurrenceFrequency
     /// Date of the first movement; later ones keep its day (clamped to short months) and time.
     public var start: Date
@@ -40,6 +41,7 @@ public struct RecurringRule: Sendable, Hashable, Identifiable {
         categoryID: CategoryID,
         tags: [String] = [],
         listID: ListID = .personal,
+        accountID: AccountID? = nil,
         frequency: RecurrenceFrequency,
         start: Date,
         lastCreated: Date? = nil
@@ -51,6 +53,7 @@ public struct RecurringRule: Sendable, Hashable, Identifiable {
         self.categoryID = categoryID
         self.tags = tags
         self.listID = listID
+        self.accountID = accountID
         self.frequency = frequency
         self.start = start
         self.lastCreated = lastCreated ?? start
@@ -112,6 +115,7 @@ public enum Recurrence {
                 externalID: externalID(ruleID: rule.id, day: CalendarDay(containing: date, timeZone: timeZone)),
                 tags: rule.tags,
                 listID: rule.listID,
+                accountID: rule.accountID,
                 createdAt: now,
                 updatedAt: now
             ))

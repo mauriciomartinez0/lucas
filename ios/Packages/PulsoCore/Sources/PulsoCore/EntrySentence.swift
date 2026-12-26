@@ -18,10 +18,13 @@ struct EntrySentence {
     init(_ text: String) {
         words = text.split(whereSeparator: \.isWhitespace).compactMap { raw in
             let text = raw.trimmingCharacters(in: CharacterSet(charactersIn: ",;:"))
-            let key = Self.withoutAccents(raw.lowercased())
-                .trimmingCharacters(in: CharacterSet(charactersIn: ",;:.!?¡¿\"'()“”«»-–"))
+            let key = Self.key(of: raw)
             return key.isEmpty ? nil : Word(text: text, key: key)
         }
+    }
+
+    private static func key(of word: some StringProtocol) -> String {
+        withoutAccents(word.lowercased()).trimmingCharacters(in: CharacterSet(charactersIn: ",;:.!?¡¿\"'()“”«»-–"))
     }
 
     // MARK: Word access
@@ -353,6 +356,49 @@ struct EntrySentence {
             return .income
         }
         return .expense
+    }
+
+    // MARK: Account
+
+    private static let accountNouns: Set<String> = ["cuenta", "tarjeta", "debito", "ahorros", "ahorro", "app", "banco"]
+
+    /// "con Nequi", "desde la cuenta de Nu", "con mi tarjeta débito"; for income, "a la cuenta Nu" and "en
+    /// Nequi". A name without one of those prepositions stays in the title: "Pago tarjeta Nu" and "Zapatos
+    /// en Falabella" say what was paid, not with what.
+    mutating func takeAccount(_ accounts: [Account], kind: TransactionKind) -> AccountID? {
+        let names = accounts.map { account in
+            (id: account.id, words: account.name.split(whereSeparator: \.isWhitespace).map(Self.key(of:)).filter { !$0.isEmpty })
+        }
+        // "Tarjeta débito Nu" is also just "Nu", unless another account would be too.
+        let short = names.map { name in
+            (id: name.id, words: name.words.filter { !Self.accountNouns.contains($0) && !["de", "del"].contains($0) })
+        }.filter { !$0.words.isEmpty }
+        let unique = short.filter { name in short.count { $0.words == name.words } == 1 }
+        // The longest name first: "Nu ahorros" before "Nu".
+        let candidates = (names + unique).filter { !$0.words.isEmpty }.sorted { $0.words.count > $1.words.count }
+        for (id, name) in candidates {
+            for index in words.indices {
+                guard let end = end(of: name.joined(separator: " "), at: index),
+                      let start = accountPhraseStart(before: index, name: name, kind: kind) else { continue }
+                use(start..<end)
+                return id
+            }
+        }
+        return nil
+    }
+
+    /// Where "con la cuenta de" starts, if it comes right before `index`.
+    private func accountPhraseStart(before index: Int, name: [String], kind: TransactionKind) -> Int? {
+        var start = index
+        while Self.accountNouns.contains(key(start - 1))
+            || (["de", "del"].contains(key(start - 1)) && Self.accountNouns.contains(key(start - 2))) { start -= 1 }
+        if ["la", "el", "mi"].contains(key(start - 1)) { start -= 1 }
+        let preposition = key(start - 1)
+        let isKnown = switch kind {
+        case .expense: ["con", "desde", "por"].contains(preposition) || (preposition == "en" && name == ["efectivo"])
+        case .income: ["con", "por", "a", "en"].contains(preposition)
+        }
+        return isKnown ? start - 1 : nil
     }
 
     // MARK: Title

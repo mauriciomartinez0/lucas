@@ -308,6 +308,7 @@ struct SettingsAmountField: View {
 /// Suggested emoji plus a field that accepts any other one.
 struct EmojiPickerGrid: View {
     @Binding var emoji: String
+    var options = CategoryStyleOptions.emoji
     @State private var typed = ""
 
     private let columns = [GridItem(.adaptive(minimum: Theme.control), spacing: 8)]
@@ -315,7 +316,7 @@ struct EmojiPickerGrid: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(CategoryStyleOptions.emoji, id: \.self) { option in
+                ForEach(options, id: \.self) { option in
                     let isSelected = option == emoji
                     Button {
                         emoji = option
@@ -346,6 +347,35 @@ struct EmojiPickerGrid: View {
                     if let value = CategoryStyleOptions.singleEmoji(in: newValue) { emoji = value }
                     typed = ""
                 }
+        }
+    }
+}
+
+/// Options of a form, two per row; the chosen one is dark.
+struct SettingsChoiceGrid<Option: Hashable>: View {
+    let options: [Option]
+    let selection: Option
+    let title: (Option) -> String
+    let onSelect: (Option) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+            ForEach(options, id: \.self) { option in
+                let isSelected = option == selection
+                Button { onSelect(option) } label: {
+                    Text(verbatim: title(option))
+                        .font(Theme.font(14, .bold, relativeTo: .subheadline))
+                        .foregroundStyle(isSelected ? Theme.background : Theme.ink)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, minHeight: Theme.control)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(isSelected ? Theme.primaryButton : Theme.fill))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
         }
     }
 }

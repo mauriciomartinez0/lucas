@@ -12,6 +12,7 @@ struct VoiceReviewSheet: View {
 
     @Query(sort: \CategoryRecord.sortOrder) private var categoryRecords: [CategoryRecord]
     @Query(sort: \ListRecord.sortOrder) private var listRecords: [ListRecord]
+    @Query private var accountRecords: [AccountRecord]
 
     @State private var entry: ParsedEntry
     @State private var height: CGFloat = 330
@@ -118,13 +119,16 @@ struct VoiceReviewSheet: View {
         .accessibilityLabel(Text(verbatim: MoneyFormatter.spokenString(value)))
     }
 
-    /// Whatever will be saved that the chips don't show: "Ingreso · 24 dic 2026 · Cada mes".
+    private var accountName: String? { accountRecords.first { $0.id == entry.accountID?.rawValue }?.name }
+
+    /// Whatever will be saved that the chips don't show: "Ingreso · 24 dic 2026 · Cada mes · Nequi".
     private var details: String? {
         let day = CalendarDay(containing: entry.date)
         var parts: [String] = []
         if entry.kind == .income { parts.append(String(localized: "Ingreso")) }
         if day != CalendarDay(containing: .now) { parts.append(SpanishDates.mediumDay(day)) }
         if let frequency = entry.frequency { parts.append(frequency.displayName) }
+        if let accountName { parts.append(accountName) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -192,7 +196,8 @@ struct VoiceReviewSheet: View {
             merchant: entry.title,
             categoryID: category.id,
             tags: entry.tags,
-            listID: EntryContext.currentList(app.listID, among: listRecords)
+            listID: EntryContext.currentList(app.listID, among: listRecords),
+            accountID: entry.accountID
         )
         guard let transaction = draft.makeTransaction(source: .voice, now: .now) else {
             error = draft.validate(now: .now).first

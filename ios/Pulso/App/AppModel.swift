@@ -216,6 +216,7 @@ enum StoreActions {
                 categoryID: transaction.categoryID,
                 tags: transaction.tags,
                 listID: transaction.listID,
+                accountID: transaction.accountID,
                 frequency: frequency,
                 start: transaction.date
             )

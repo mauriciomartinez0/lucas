@@ -222,7 +222,14 @@ struct VoiceEntryView: View {
 
     private func finish() async {
         guard let text = await dictation.finish(), app.isVoicePresented else { return }
-        var entry = EntryParser.parse(text, history: EntryContext.history(in: context), now: .now)
+        let history = EntryContext.history(in: context)
+        let accounts = EntryContext.accounts(in: context)
+        var entry = EntryParser.parse(text, history: history, accounts: accounts, now: .now)
+        if entry.accountID == nil {
+            entry.accountID = AccountLedger.suggestedAccount(
+                for: entry.title, kind: entry.kind, listID: app.listID, history: history, accounts: accounts
+            )
+        }
         let categories = (try? context.fetch(FetchDescriptor<CategoryRecord>())) ?? []
         if !categories.contains(where: { $0.id == entry.categoryID?.rawValue && !$0.isHidden }) { entry.categoryID = nil }
         leave(for: entry.amount == nil ? .entry(EntryRequest(mode: .prefilled(entry))) : .voiceReview(entry))
@@ -236,6 +243,6 @@ struct VoiceEntryView: View {
 
     private func vocabulary() -> [String] {
         let categories = (try? context.fetch(FetchDescriptor<CategoryRecord>())) ?? []
-        return categories.map(\.name) + Tags.suggestions(from: EntryContext.history(in: context), limit: 40)
+        return EntryContext.accounts(in: context).map(\.name) + categories.map(\.name) + Tags.suggestions(from: EntryContext.history(in: context), limit: 40)
     }
 }

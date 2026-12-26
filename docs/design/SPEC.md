@@ -54,6 +54,9 @@ Full-height sheets use `Theme.fullSheet`: the home screen stays dimmed behind th
     "**$ 218.650** sobre presupuesto" (amount in `negativeText`) or "**$ 40.000** por gastar". Below it, the
     segmented pill (height 45, surface, shadow, inner padding 4): expenses and income, each with a 12 badge and
     16 bold amount; the selected one sits on `fill`.
+- Accounts, only if there are any: under the total, a row of white pills (height 32, scroll sideways when they don't
+  fit) with emoji, name 12.5 and balance 12.5 bold. Tap opens the account. With two or more, the caption of each
+  movement also names its account: "Restaurantes · Nu".
 - Bars (scroll sideways, content margin 20): width 80, gap 12, continuous corners 20, tallest 306, bottom aligned.
   From the bottom (16 inset): percentage 12.5 secondary (only with a budget), amount 14 bold, emoji 22.
   Shorter than 90: emoji and amount in one row, no percentage. Minimum height 47.
@@ -76,11 +79,13 @@ Full-height sheet on `background`. Close circle at the top right. The block is v
 left by the keyboard, leading margin 24:
 
 - Chips (12.5 semibold on `fill`, corner 8): date "25 dic 2026 ⌄", "Una vez ⌄", list "Personal ⌄"
-  (only with more than one list). In avanzado, also "Gasto ⌄ / Ingreso ⌄".
+  (only with more than one list). In avanzado, or with accounts, also "Gasto ⌄ / Ingreso ⌄".
 - Title, 28 bold, up to 3 lines, placeholder "¿En qué gastaste?".
 - Amount, 28 bold, `$` before it, grouped while typing, decimal pad.
 - Category capsule (outline 1.5 ink, height 42): emoji, name 16 bold, "›". It is suggested from the title until the
   user picks one. Opens the category grid.
+- Account capsule, same style with "⌄", next to it (below if they don't fit); only with accounts. It starts with the
+  account that title used last, or the last one used in the list. "Sin cuenta" is always possible.
 
 Bottom bar: suggested tags (white capsules, scroll sideways); below, the tag field (height 48, corner 12, outline
 1.5 ink, chosen tags as capsules inside, placeholder "Etiqueta"), the outlined trash button (edit only) and the dark
@@ -107,7 +112,22 @@ White (`surface`), corner 36, `SheetHeader`. Rows: 55 circle, title 16 bold, sub
   month's spend under its name; future months disabled).
 - **Ajustes**: mode switch with a short explanation, Categorías, Presupuestos (avanzado), Movimientos recurrentes,
   Borrar todos los datos, version.
+- **Cuentas** (Ajustes, or a pill on Home): total on a `fill` card, one row per account with its balance, and "Pasar
+  plata entre cuentas" from two accounts on. Each account's page has its balance, what entered and left this month and
+  its movements and transfers by day.
 - **Categorías**, **Presupuestos**, **Recurrentes**: same row language; editing opens a second sheet.
+
+#### How balances work
+
+- The user types what the bank shows today. From then on the balance is that amount plus income, minus expenses, plus
+  or minus transfers of that account. There is no connection to any bank.
+- Whatever happened before the typed balance is already in it: movements of earlier days never change it, nor do those
+  of the same day that were entered before it. Typing a new balance starts again from that moment.
+- Accounts are common to all lists. A transfer between accounts is not a movement: it never reaches the totals, bars or
+  budgets.
+- Deleting an account keeps its movements, without an account.
+- By voice, "con Nequi", "desde la cuenta Nu", "en efectivo" (and "a la cuenta Nu" for income) choose the account.
+  A name without a preposition stays in the title: "Pago tarjeta Nu" says what was paid, not with what.
 
 ### 3.5 Onboarding
 

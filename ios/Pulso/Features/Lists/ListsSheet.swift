@@ -79,6 +79,7 @@ struct ListsSheet: View {
         } message: { list in
             if hasContents(list) {
                 Text("Contenido: \(contentsText(list, count: counts[list.id] ?? 0)). Puedes conservarlo en \(personalName) o eliminarlo. No se puede deshacer.")
+                    + (usesAccounts(list) ? Text(verbatim: " ") + Text("Si lo eliminas, el saldo de tus cuentas se calcula sin esos movimientos.") : Text(verbatim: ""))
             } else {
                 Text("Está vacía.")
             }
@@ -148,6 +149,10 @@ struct ListsSheet: View {
         transactions.contains { $0.listID == list.id.rawValue }
             || budgets.contains { $0.listID == list.id.rawValue }
             || rules.contains { $0.listID == list.id.rawValue }
+    }
+
+    private func usesAccounts(_ list: SpendingList) -> Bool {
+        transactions.contains { $0.accountID != nil && $0.listID == list.id.rawValue }
     }
 
     /// "12 movimientos, presupuestos y recurrentes"

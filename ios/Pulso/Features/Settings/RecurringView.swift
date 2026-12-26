@@ -140,10 +140,12 @@ private struct RecurringEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Query private var records: [RecurringRecord]
     @Query(sort: \CategoryRecord.sortOrder) private var categoryRecords: [CategoryRecord]
+    @Query(sort: \AccountRecord.sortOrder) private var accountRecords: [AccountRecord]
 
     @State private var amount: Money
     @State private var frequency: RecurrenceFrequency
     @State private var categoryID: CategoryID
+    @State private var accountID: AccountID?
     @State private var isConfirmingStop = false
 
     init(rule: RecurringRule) {
@@ -151,6 +153,7 @@ private struct RecurringEditorSheet: View {
         _amount = State(initialValue: rule.amount)
         _frequency = State(initialValue: rule.frequency)
         _categoryID = State(initialValue: rule.categoryID)
+        _accountID = State(initialValue: rule.accountID)
     }
 
     var body: some View {
@@ -170,20 +173,24 @@ private struct RecurringEditorSheet: View {
             SettingsField(title: "Monto") { SettingsAmountField(label: "Monto", amount: $amount) }
 
             SettingsField(title: "Se repite") {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
-                    ForEach(RecurrenceFrequency.allCases, id: \.self) { option in
-                        choice(Text(verbatim: option.displayName), isSelected: option == frequency) { frequency = option }
-                    }
+                SettingsChoiceGrid(options: RecurrenceFrequency.allCases, selection: frequency, title: \.displayName) {
+                    frequency = $0
                 }
             }
 
             SettingsField(title: "Categoría") {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+                SettingsChoiceGrid(
                     // The current one stays available even if it is hidden.
-                    ForEach(categories.filter { !$0.isHidden || $0.id == rule.categoryID }) { option in
-                        choice(Text(verbatim: "\(option.emoji) \(option.name)"), isSelected: option.id == category.id) {
-                            categoryID = option.id
-                        }
+                    options: categories.filter { !$0.isHidden || $0.id == rule.categoryID },
+                    selection: category,
+                    title: { "\($0.emoji) \($0.name)" }
+                ) { categoryID = $0.id }
+            }
+
+            if !accountRecords.isEmpty {
+                SettingsField(title: "Cuenta") {
+                    AccountChoiceGrid(accounts: accountRecords.map(\.value), selection: accountID, allowsNone: true) {
+                        accountID = $0
                     }
                 }
             }
@@ -198,22 +205,6 @@ private struct RecurringEditorSheet: View {
         }
     }
 
-    private func choice(_ label: Text, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            label
-                .font(Theme.font(14, .bold, relativeTo: .subheadline))
-                .foregroundStyle(isSelected ? Theme.background : Theme.ink)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, minHeight: Theme.control)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(isSelected ? Theme.primaryButton : Theme.fill))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
     private var record: RecurringRecord? { records.first { $0.id == rule.id } }
 
     private func save() {
@@ -223,6 +214,7 @@ private struct RecurringEditorSheet: View {
         record.amountMinor = amount.minorUnits
         record.currencyCode = amount.currency.rawValue
         record.categoryID = categoryID.rawValue
+        record.accountID = accountID?.rawValue
         record.frequencyRaw = updated.frequency.rawValue
         record.start = updated.start
         record.lastCreated = updated.lastCreated

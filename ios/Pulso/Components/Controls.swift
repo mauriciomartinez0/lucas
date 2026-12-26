@@ -146,6 +146,8 @@ struct MovementRow: View {
     var showsSign = false
     /// Small ⟳ badge on the emoji.
     var isRecurring = false
+    /// Shown next to the category when the user has several accounts.
+    var accountName: String?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -166,8 +168,8 @@ struct MovementRow: View {
                     }
                 }
             VStack(alignment: .leading, spacing: 1) {
-                if title != nil {
-                    Text(verbatim: category.name)
+                if let caption {
+                    Text(verbatim: caption)
                         .font(Theme.caption)
                         .foregroundStyle(Theme.inkSecondary)
                 }
@@ -196,8 +198,14 @@ struct MovementRow: View {
         .accessibilityInputLabels([Text(verbatim: title ?? category.name)])
     }
 
+    /// "Restaurantes · Nu"
+    private var caption: String? {
+        let parts = [title == nil ? nil : category.name, accountName].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     private var accessibilityText: String {
-        var parts = [title, category.name].compactMap(\.self)
+        var parts = [title, category.name, accountName].compactMap(\.self)
         parts.append((kind == .income ? String(localized: "Ingreso") + ", " : "") + MoneyFormatter.spokenString(amount))
         if !tags.isEmpty { parts.append(tags.map(Tags.display).joined(separator: ", ")) }
         if isRecurring { parts.append(String(localized: "Se repite")) }

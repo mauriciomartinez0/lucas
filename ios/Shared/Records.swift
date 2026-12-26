@@ -34,6 +34,7 @@ final class TransactionRecord {
     /// version: `nil` means "none" or "Personal", so older stores open without a custom migration.
     var tagsText: String?
     var listID: String?
+    var accountID: String?
 
     init(_ t: CoreTransaction) {
         id = t.id
@@ -54,6 +55,7 @@ final class TransactionRecord {
         deletedAt = nil
         tagsText = StoredTags.text(t.tags)
         listID = t.listID.rawValue
+        accountID = t.accountID?.rawValue
     }
 
     var value: CoreTransaction {
@@ -72,6 +74,7 @@ final class TransactionRecord {
             externalID: externalID,
             tags: StoredTags.tags(tagsText),
             listID: StoredList.id(listID),
+            accountID: accountID.map(AccountID.init(rawValue:)),
             createdAt: createdAt,
             updatedAt: updatedAt
         )
@@ -91,6 +94,7 @@ final class TransactionRecord {
         cardLast4 = t.cardLast4
         tagsText = StoredTags.text(t.tags)
         listID = t.listID.rawValue
+        accountID = t.accountID?.rawValue
         updatedAt = now
     }
 }
@@ -212,6 +216,7 @@ final class RecurringRecord {
     var lastCreated: Date
     var createdAt: Date
     var updatedAt: Date
+    var accountID: String?
 
     init(_ r: RecurringRule, now: Date = .now) {
         id = r.id
@@ -225,6 +230,7 @@ final class RecurringRecord {
         frequencyRaw = r.frequency.rawValue
         start = r.start
         lastCreated = r.lastCreated
+        accountID = r.accountID?.rawValue
         createdAt = now
         updatedAt = now
     }
@@ -238,9 +244,82 @@ final class RecurringRecord {
             categoryID: CategoryID(rawValue: categoryID),
             tags: StoredTags.tags(tagsText),
             listID: ListID(rawValue: listID),
+            accountID: accountID.map(AccountID.init(rawValue:)),
             frequency: RecurrenceFrequency(rawValue: frequencyRaw) ?? .monthly,
             start: start,
             lastCreated: lastCreated
+        )
+    }
+}
+
+@Model
+final class AccountRecord {
+    @Attribute(.unique) var id: String
+    var name: String
+    var emoji: String
+    /// See `Account.knownBalance`.
+    var balanceMinor: Int64
+    var currencyCode: String
+    var balanceDate: Date
+    var sortOrder: Int
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ account: Account, now: Date = .now) {
+        id = account.id.rawValue
+        name = account.name
+        emoji = account.emoji
+        balanceMinor = account.knownBalance.minorUnits
+        currencyCode = account.knownBalance.currency.rawValue
+        balanceDate = account.balanceDate
+        sortOrder = account.sortOrder
+        createdAt = now
+        updatedAt = now
+    }
+
+    var value: Account {
+        Account(
+            id: AccountID(rawValue: id),
+            name: name,
+            emoji: emoji,
+            knownBalance: Money(minorUnits: balanceMinor, currency: Currency(rawValue: currencyCode) ?? .cop),
+            balanceDate: balanceDate,
+            sortOrder: sortOrder
+        )
+    }
+}
+
+@Model
+final class TransferRecord {
+    @Attribute(.unique) var id: UUID
+    var amountMinor: Int64
+    var currencyCode: String
+    /// Either account may have been deleted since.
+    var fromID: String
+    var toID: String
+    var date: Date
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ t: AccountTransfer, now: Date = .now) {
+        id = t.id
+        amountMinor = t.amount.minorUnits
+        currencyCode = t.amount.currency.rawValue
+        fromID = t.from.rawValue
+        toID = t.to.rawValue
+        date = t.date
+        createdAt = t.createdAt
+        updatedAt = now
+    }
+
+    var value: AccountTransfer {
+        AccountTransfer(
+            id: id,
+            amount: Money(minorUnits: amountMinor, currency: Currency(rawValue: currencyCode) ?? .cop),
+            from: AccountID(rawValue: fromID),
+            to: AccountID(rawValue: toID),
+            date: date,
+            createdAt: createdAt
         )
     }
 }

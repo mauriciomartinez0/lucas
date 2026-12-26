@@ -21,6 +21,9 @@ enum DemoData {
         case lists
         case period
         case settings, categories, budgets, recurring
+        case accounts, account
+        case accountNew = "account-new"
+        case transfer
         case onboarding
     }
 
@@ -32,10 +35,7 @@ enum DemoData {
         setPreferences(for: screen)
         let app = AppModel()
         do {
-            let schema = Schema([
-                TransactionRecord.self, CategoryRecord.self, BudgetRecord.self, ListRecord.self, RecurringRecord.self,
-                PendingMessage.self, SyncStateRecord.self,
-            ])
+            let schema = SharedStore.schema
             let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
             let container = try ModelContainer(for: schema, configurations: configuration)
             try StoreSeeder.prepare(container.mainContext)
@@ -56,7 +56,7 @@ enum DemoData {
         case .voiceReview:
             app.sheet = .voiceReview(ParsedEntry(
                 title: "Tacos afuera", amount: pesos(23_500), date: now,
-                categoryID: DefaultCategories.restaurantsID, tags: ["cena"]
+                categoryID: DefaultCategories.restaurantsID, tags: ["cena"], accountID: debit
             ))
         case .lists: app.sheet = .lists
         case .period: app.sheet = .period
@@ -64,6 +64,9 @@ enum DemoData {
         case .categories: app.sheet = .settings(.categories)
         case .budgets: app.sheet = .settings(.budgets)
         case .recurring: app.sheet = .settings(.recurring)
+        // AccountsView opens the editors of the last two.
+        case .accounts, .accountNew, .transfer: app.sheet = .settings(.accounts)
+        case .account: app.sheet = .settings(.account(debit))
         }
         return app
     }
@@ -98,6 +101,9 @@ enum DemoData {
 
     // MARK: Data
 
+    private static let debit = AccountID(rawValue: "demo.debito")
+    private static let savings = AccountID(rawValue: "demo.ahorros")
+
     private static func pesos(_ value: Int64) -> Money { Money(minorUnits: value * 100) }
 
     private static func fill(_ context: ModelContext, now: Date) {
@@ -111,11 +117,12 @@ enum DemoData {
 
         func add(
             _ title: String, _ amount: Int64, _ category: CategoryID, _ date: Date, _ tags: [String] = [],
-            kind: TransactionKind = .expense, list: ListID = .personal, externalID: String? = nil
+            kind: TransactionKind = .expense, list: ListID = .personal, externalID: String? = nil,
+            account: AccountID? = debit
         ) {
             context.insert(TransactionRecord(CoreTransaction(
                 amount: pesos(amount), kind: kind, date: date, merchant: title, categoryID: category,
-                externalID: externalID, tags: tags, listID: list
+                externalID: externalID, tags: tags, listID: list, accountID: account
             )))
         }
 
@@ -145,6 +152,16 @@ enum DemoData {
         add("Administración", 280_000, DefaultCategories.utilitiesID, date(16, 9), ["casa"])
         add("Nómina", 7_000_000, DefaultCategories.transfersID, date(17, 7), ["trabajo"], kind: .income)
         add("Proyecto freelance", 500_000, DefaultCategories.otherID, date(18, 7), ["trabajo"], kind: .income)
+
+        // Balances: Débito 4.502.350 and Ahorros 6.000.000.
+        let balanceDate = month.range().lowerBound.addingTimeInterval(-3_600)
+        context.insert(AccountRecord(Account(
+            id: debit, name: "Débito", emoji: "💳", knownBalance: pesos(2_000_000), balanceDate: balanceDate, sortOrder: 0
+        )))
+        context.insert(AccountRecord(Account(
+            id: savings, name: "Ahorros", emoji: "🐷", knownBalance: pesos(5_000_000), balanceDate: balanceDate, sortOrder: 1
+        )))
+        context.insert(TransferRecord(AccountTransfer(amount: pesos(1_000_000), from: debit, to: savings, date: date(1, 8))))
 
         // Earlier months, for the period grid.
         var earlier = month

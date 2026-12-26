@@ -15,6 +15,8 @@ struct HomeView: View {
     @Query(sort: \CategoryRecord.sortOrder) private var categoryRecords: [CategoryRecord]
     @Query(filter: RecordQueries.activeBudgets) private var budgetRecords: [BudgetRecord]
     @Query(sort: \ListRecord.sortOrder) private var listRecords: [ListRecord]
+    @Query(sort: \AccountRecord.sortOrder) private var accountRecords: [AccountRecord]
+    @Query private var transferRecords: [TransferRecord]
 
     /// Which bars the chart shows (advanced mode).
     @State private var kind: TransactionKind = .expense
@@ -26,6 +28,11 @@ struct HomeView: View {
         ScrollView {
             VStack(spacing: 0) {
                 HomeTotal(content: content, kind: $kind, showCurrentMonth: showCurrentMonth)
+                if !content.accounts.isEmpty && !content.isSearching {
+                    HomeAccounts(balances: content.accounts) { app.sheet = .settings(.account($0)) }
+                        .padding(.top, 10)
+                        .transition(.opacity)
+                }
                 if content.showsBars {
                     HomeChart(
                         bars: content.bars,
@@ -224,6 +231,12 @@ struct HomeView: View {
             category: category,
             categories: CategoryLookup(categoryRecords.map(\.value)),
             groups: groups,
+            accounts: AccountLedger.balances(
+                of: accountRecords.map(\.value),
+                // Of every list: accounts are common to all of them.
+                transactions: accountRecords.isEmpty ? [] : records.filter { $0.accountID != nil }.map(\.value),
+                transfers: transferRecords.map(\.value)
+            ),
             tagSuggestions: search.isActive
                 ? Tags.suggestions(from: inList, prefix: search.text, excluding: search.tags) : []
         )
@@ -246,9 +259,15 @@ struct HomeContent {
     let category: CategoryID?
     let categories: CategoryLookup
     let groups: [DayGroup]
+    let accounts: [AccountBalance]
     let tagSuggestions: [String]
 
     var balance: Money { income.saturatingSubtracting(spent) }
+
+    /// With a single account there is nothing to tell apart.
+    func accountName(_ id: AccountID?) -> String? {
+        accounts.count > 1 ? accounts.first { $0.id == id }?.account.name : nil
+    }
 
     var showsBars: Bool {
         guard !isSearching, !bars.isEmpty else { return false }

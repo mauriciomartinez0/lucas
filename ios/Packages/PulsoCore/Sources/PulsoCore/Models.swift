@@ -72,6 +72,8 @@ public struct Transaction: Sendable, Hashable, Codable, Identifiable {
     /// Normalized with `Tags.normalize` ("cine", without "#"), in the order the user typed them.
     public var tags: [String]
     public var listID: ListID
+    /// Where the money came from or went to; `nil` when the user doesn't say.
+    public var accountID: AccountID?
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -90,6 +92,7 @@ public struct Transaction: Sendable, Hashable, Codable, Identifiable {
         externalID: String? = nil,
         tags: [String] = [],
         listID: ListID = .personal,
+        accountID: AccountID? = nil,
         createdAt: Date? = nil,
         updatedAt: Date? = nil
     ) {
@@ -107,6 +110,7 @@ public struct Transaction: Sendable, Hashable, Codable, Identifiable {
         self.externalID = externalID
         self.tags = tags
         self.listID = listID
+        self.accountID = accountID
         self.createdAt = createdAt ?? date
         self.updatedAt = updatedAt ?? createdAt ?? date
     }

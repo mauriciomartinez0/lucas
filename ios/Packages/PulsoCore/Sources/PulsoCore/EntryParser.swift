@@ -14,6 +14,8 @@ public struct ParsedEntry: Sendable, Hashable {
     public var categoryID: CategoryID?
     public var tags: [String]
     public var frequency: RecurrenceFrequency?
+    /// One of the user's accounts, when the sentence names it ("con Nequi").
+    public var accountID: AccountID?
 
     public init(
         title: String,
@@ -23,7 +25,8 @@ public struct ParsedEntry: Sendable, Hashable {
         date: Date,
         categoryID: CategoryID? = nil,
         tags: [String] = [],
-        frequency: RecurrenceFrequency? = nil
+        frequency: RecurrenceFrequency? = nil,
+        accountID: AccountID? = nil
     ) {
         self.title = title
         self.amount = amount
@@ -33,13 +36,14 @@ public struct ParsedEntry: Sendable, Hashable {
         self.categoryID = categoryID
         self.tags = tags
         self.frequency = frequency
+        self.accountID = accountID
     }
 }
 
 /// Splits one Spanish sentence into the fields of a movement: "Almuerzo 15 mil ayer #trabajo".
 ///
 /// Works on whole words and never guesses silently: whatever it does not understand stays in the title.
-/// Steps, each one consuming the words it understood: tags, frequency, date, amount, direction, title.
+/// Steps, each one consuming the words it understood: tags, frequency, date, amount, direction, account, title.
 public enum EntryParser {
     /// `history` (non-deleted movements) teaches categories: a title used before keeps its category.
     ///
@@ -52,6 +56,7 @@ public enum EntryParser {
     public static func parse(
         _ text: String,
         history: some Sequence<Transaction>,
+        accounts: [Account] = [],
         now: Date,
         timeZone: TimeZone = .bogota
     ) -> ParsedEntry {
@@ -61,6 +66,7 @@ public enum EntryParser {
         let date = sentence.takeDate(now: now, timeZone: timeZone) ?? now
         let amount = sentence.takeAmount()
         let kind = sentence.takeKind()
+        let account = sentence.takeAccount(accounts, kind: kind)
         let title = sentence.title(maxLength: ManualEntryDraft.maxMerchantLength)
 
         let history = Array(history)
@@ -75,7 +81,8 @@ public enum EntryParser {
             date: date,
             categoryID: category,
             tags: tags,
-            frequency: frequency
+            frequency: frequency,
+            accountID: account
         )
     }
 

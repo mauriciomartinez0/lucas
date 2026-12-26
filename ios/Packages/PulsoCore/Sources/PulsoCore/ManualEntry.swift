@@ -52,6 +52,7 @@ public struct ManualEntryDraft: Sendable, Hashable {
     public var categoryID: CategoryID
     public var tags: [String]
     public var listID: ListID
+    public var accountID: AccountID?
 
     public init(
         amount: Money,
@@ -61,7 +62,8 @@ public struct ManualEntryDraft: Sendable, Hashable {
         note: String? = nil,
         categoryID: CategoryID = DefaultCategories.otherID,
         tags: [String] = [],
-        listID: ListID = .personal
+        listID: ListID = .personal,
+        accountID: AccountID? = nil
     ) {
         self.amount = amount
         self.kind = kind
@@ -71,6 +73,7 @@ public struct ManualEntryDraft: Sendable, Hashable {
         self.categoryID = categoryID
         self.tags = tags
         self.listID = listID
+        self.accountID = accountID
     }
 
     /// Merchant trimmed; `nil` if blank.
@@ -114,6 +117,7 @@ public struct ManualEntryDraft: Sendable, Hashable {
             status: .confirmed,
             tags: Tags.normalized(tags),
             listID: listID,
+            accountID: accountID,
             createdAt: now,
             updatedAt: now
         )

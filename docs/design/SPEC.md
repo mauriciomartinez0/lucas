@@ -115,6 +115,8 @@ White (`surface`), corner 36, `SheetHeader`. Rows: 55 circle, title 16 bold, sub
 - **Cuentas** (Ajustes, or a pill on Home): total on a `fill` card, one row per account with its balance, and "Pasar
   plata entre cuentas" from two accounts on. Each account's page has its balance, what entered and left this month and
   its movements and transfers by day.
+- **Traer datos** (Ajustes): pick a backup of Money Manager for iPhone (`.mmbak`) → summary of what comes and how the
+  accounts end up → "Traer todo".
 - **Categorías**, **Presupuestos**, **Recurrentes**: same row language; editing opens a second sheet.
 
 #### How balances work
@@ -128,6 +130,16 @@ White (`surface`), corner 36, `SheetHeader`. Rows: 55 circle, title 16 bold, sub
 - Deleting an account keeps its movements, without an account.
 - By voice, "con Nequi", "desde la cuenta Nu", "en efectivo" (and "a la cuenta Nu" for income) choose the account.
   A name without a preposition stays in the title: "Pago tarjeta Nu" says what was paid, not with what.
+
+#### How importing works
+
+- Everything is stored in one save. Bringing the same file again, or a newer one, adds only what is missing.
+- A movement the app already had is completed, not repeated: same day and amount; for those that came from bank emails,
+  also when the backup has the amount rounded to thousands. The bank's name for it stays in the note.
+- Categories with the same name are the same one, for expenses and income. Subcategories count as their parent.
+- Balance corrections made in Money Manager go into the account's first balance: they are not expenses or income.
+- Accounts deleted there are not created, but their transfers stay in the other account.
+- An account that already exists with the same name keeps the balance typed in the app.
 
 ### 3.5 Onboarding
 

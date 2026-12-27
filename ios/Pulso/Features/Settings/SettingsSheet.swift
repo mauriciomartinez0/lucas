@@ -6,7 +6,7 @@ import UIKit
 /// Ajustes (docs/design/SPEC.md §3.4).
 struct SettingsSheet: View {
     enum Route: Hashable {
-        case accounts, account(AccountID), categories, budgets, recurring, privacy
+        case accounts, account(AccountID), categories, budgets, recurring, importData, privacy
     }
 
     @Environment(AppModel.self) private var app
@@ -61,6 +61,7 @@ struct SettingsSheet: View {
                 case .categories: CategoriesView()
                 case .budgets: BudgetsView()
                 case .recurring: RecurringView()
+                case .importData: ImportView()
                 case .privacy: PrivacyView()
                 }
             }
@@ -112,6 +113,10 @@ struct SettingsSheet: View {
             link(
                 .recurring, emoji: "🔁", title: "Movimientos recurrentes",
                 subtitle: activeRules
+            )
+            link(
+                .importData, emoji: "📥", title: "Traer datos de Money Manager",
+                subtitle: Text("Movimientos, cuentas y categorías")
             )
             SettingsRow(
                 emoji: "🇨🇴", title: Text("Moneda"),

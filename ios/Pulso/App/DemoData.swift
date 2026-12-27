@@ -24,11 +24,16 @@ enum DemoData {
         case accounts, account
         case accountNew = "account-new"
         case transfer
+        case importPreview = "import"
+        case importDone = "import-done"
         case onboarding
     }
 
     /// `-demo <screen>` in the launch arguments.
     static let screen = UserDefaults.standard.string(forKey: "demo").flatMap(Screen.init(rawValue:))
+
+    /// Where the CI puts a made-up backup of Money Manager (.github/scripts/demo_backup.sql).
+    static let backupURL = URL.documentsDirectory.appending(path: "demo.mmbak")
 
     /// The app's state for `screen`, over an in-memory store.
     static func makeApp(for screen: Screen, now: Date = .now) -> AppModel {
@@ -67,6 +72,13 @@ enum DemoData {
         // AccountsView opens the editors of the last two.
         case .accounts, .accountNew, .transfer: app.sheet = .settings(.accounts)
         case .account: app.sheet = .settings(.account(debit))
+        // ImportView reads the backup when it appears.
+        case .importPreview: app.sheet = .settings(.importData)
+        case .importDone:
+            if let context = app.container?.mainContext, let plan = try? ImportActions.plan(for: backupURL, context: context),
+               ImportActions.apply(plan, context: context, app: app) {
+                app.sheet = .settings(.accounts)
+            }
         }
         return app
     }

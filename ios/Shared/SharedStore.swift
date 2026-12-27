@@ -79,7 +79,7 @@ enum SharedStore {
 
     /// Which version of the store the app has finished preparing. The widget waits for it, so an update is
     /// never migrated by both at once, or by an extension that iOS may stop halfway.
-    private static let preparedVersion = 3
+    private static let preparedVersion = 4
     private static var groupDefaults: UserDefaults? { groupIdentifier.flatMap(UserDefaults.init(suiteName:)) }
 
     static var isPrepared: Bool { groupDefaults?.integer(forKey: "preparedStoreVersion") == preparedVersion }

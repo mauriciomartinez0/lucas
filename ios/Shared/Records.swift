@@ -300,6 +300,7 @@ final class TransferRecord {
     var date: Date
     var createdAt: Date
     var updatedAt: Date
+    var note: String?
 
     init(_ t: AccountTransfer, now: Date = .now) {
         id = t.id
@@ -308,6 +309,7 @@ final class TransferRecord {
         fromID = t.from.rawValue
         toID = t.to.rawValue
         date = t.date
+        note = t.note
         createdAt = t.createdAt
         updatedAt = now
     }
@@ -319,6 +321,7 @@ final class TransferRecord {
             from: AccountID(rawValue: fromID),
             to: AccountID(rawValue: toID),
             date: date,
+            note: note,
             createdAt: createdAt
         )
     }

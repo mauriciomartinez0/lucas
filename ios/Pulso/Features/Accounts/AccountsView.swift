@@ -81,8 +81,9 @@ struct AccountsView: View {
     }
 }
 
-private struct AccountRow: View {
+struct AccountRow: View {
     let item: AccountBalance
+    var showsChevron = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -105,7 +106,7 @@ private struct AccountRow: View {
                     .layoutPriority(1)
             }
             if isLarge { Spacer(minLength: 0) }
-            RowChevron()
+            if showsChevron { RowChevron() }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)

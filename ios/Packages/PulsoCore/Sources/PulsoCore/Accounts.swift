@@ -57,14 +57,19 @@ public struct AccountTransfer: Sendable, Hashable, Identifiable {
     public var from: AccountID
     public var to: AccountID
     public var date: Date
+    /// What it was for, when an imported transfer says so.
+    public var note: String?
     public var createdAt: Date
 
-    public init(id: UUID = UUID(), amount: Money, from: AccountID, to: AccountID, date: Date, createdAt: Date? = nil) {
+    public init(
+        id: UUID = UUID(), amount: Money, from: AccountID, to: AccountID, date: Date, note: String? = nil, createdAt: Date? = nil
+    ) {
         self.id = id
         self.amount = amount
         self.from = from
         self.to = to
         self.date = date
+        self.note = note
         self.createdAt = createdAt ?? date
     }
 

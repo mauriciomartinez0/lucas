@@ -87,7 +87,7 @@ struct AccountDetailView: View {
                 flowLine(flow.incoming, isIncoming: true)
                 flowLine(flow.outgoing, isIncoming: false)
             }
-            Text("Cuenta desde el saldo que escribiste el \(SpanishDates.mediumDay(CalendarDay(containing: item.account.balanceDate))).")
+            Text("Cuenta desde el saldo que tenía el \(SpanishDates.mediumDay(CalendarDay(containing: item.account.balanceDate))).")
                 .font(Theme.caption)
                 .foregroundStyle(Theme.inkSecondary)
             if accountRecords.count > 1 {
@@ -166,11 +166,12 @@ struct AccountDetailView: View {
             )
             .accessibilityHint(Text("Edita el movimiento"))
         case .transfer(let transfer, let isIncoming):
+            let direction = isIncoming
+                ? String(localized: "Desde \(accountName(transfer.from))")
+                : String(localized: "Hacia \(accountName(transfer.to))")
             MovementRow(
-                category: Self.transferStyle,
-                title: isIncoming
-                    ? String(localized: "Desde \(accountName(transfer.from))")
-                    : String(localized: "Hacia \(accountName(transfer.to))"),
+                category: Self.transferStyle(caption: transfer.note == nil ? String(localized: "Entre cuentas") : direction),
+                title: transfer.note ?? direction,
                 amount: transfer.amount,
                 kind: isIncoming ? .income : .expense,
                 showsSign: true
@@ -180,10 +181,9 @@ struct AccountDetailView: View {
     }
 
     /// Transfers have no category; this only gives the row its emoji and caption.
-    private static let transferStyle = SpendingCategory(
-        id: "transfer", name: String(localized: "Entre cuentas"), emoji: "🔄",
-        colorHex: DefaultCategories.Palette.transfers, sortOrder: 0
-    )
+    private static func transferStyle(caption: String) -> SpendingCategory {
+        SpendingCategory(id: "transfer", name: caption, emoji: "🔄", colorHex: DefaultCategories.Palette.transfers, sortOrder: 0)
+    }
 
     private func accountName(_ id: AccountID) -> String {
         accountRecords.first { $0.id == id.rawValue }?.name ?? String(localized: "una cuenta eliminada")

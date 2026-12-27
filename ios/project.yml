@@ -39,6 +39,9 @@ targets:
             CFBundleURLSchemes: [pulso]
         # Shared/Fonts; both bundles need the files and this list.
         UIAppFonts: [Nunito-Light.ttf, Nunito-Regular.ttf, Nunito-SemiBold.ttf, Nunito-Bold.ttf, Nunito-ExtraBold.ttf]
+        # Shows the app's Documents folder in Archivos, to leave files there to import. The store is elsewhere.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         NSMicrophoneUsageDescription: >-
           $(APP_NAME) usa el micrófono solo mientras dictas un movimiento. El audio no se guarda.
         NSSpeechRecognitionUsageDescription: >-

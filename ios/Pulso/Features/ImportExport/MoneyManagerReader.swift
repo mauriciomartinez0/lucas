@@ -7,10 +7,16 @@ enum MoneyManagerReader {
     /// The file is not a backup of Money Manager for iPhone, or it is damaged.
     struct UnreadableFile: Error {}
 
+    /// True for any SQLite database; `read` finds out whether it is one of Money Manager.
+    static func canRead(_ url: URL) throws -> Bool {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        let signature = Data("SQLite format 3\0".utf8)
+        return try file.read(upToCount: signature.count) == signature
+    }
+
     /// Works on a temporary copy, so the user's file is never changed.
     static func read(_ url: URL) throws -> MoneyManagerBackup {
-        let isScoped = url.startAccessingSecurityScopedResource()
-        defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }

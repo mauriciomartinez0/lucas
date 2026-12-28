@@ -22,7 +22,7 @@ public struct ListID: RawRepresentable, Sendable, Hashable, Codable {
 }
 
 /// A separate set of movements, budgets and recurring rules. Categories are common to all lists.
-public struct SpendingList: Sendable, Hashable, Identifiable {
+public struct SpendingList: Sendable, Hashable, Codable, Identifiable {
     public static let maxNameLength = 24
     public static let personal = SpendingList(id: .personal, name: "Personal", emoji: "🤫", sortOrder: 0)
 

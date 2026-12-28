@@ -75,34 +75,6 @@ public struct MoneyManagerBackup: Sendable {
     }
 }
 
-/// What importing a backup would change. Nothing is stored until the user accepts it.
-public struct ImportPlan: Sendable {
-    /// New accounts, or ones from an earlier import whose first balance changed.
-    public var accounts: [Account] = []
-    public var categories: [SpendingCategory] = []
-    public var added: [Transaction] = []
-    /// Movements the app already had: same `id`, with the backup's values.
-    public var completed: [Transaction] = []
-    public var transfers: [AccountTransfer] = []
-    /// Movements and transfers stored by an earlier import.
-    public var alreadyImported = 0
-    /// Rows that can't be stored: another currency, or no valid amount.
-    public var skipped = 0
-    /// How each account of the backup ends up.
-    public var balances: [AccountBalance] = []
-
-    public var isEmpty: Bool {
-        accounts.isEmpty && categories.isEmpty && added.isEmpty && completed.isEmpty && transfers.isEmpty
-    }
-
-    /// First and last day of what is imported.
-    public var dates: ClosedRange<Date>? {
-        let dates = (added + completed).map(\.date) + transfers.map(\.date)
-        guard let first = dates.min(), let last = dates.max() else { return nil }
-        return first...last
-    }
-}
-
 public enum MoneyManagerImport {
     /// What the app already stores. `transactions` includes the ones just deleted, so that importing again
     /// does not bring them back.
@@ -131,7 +103,7 @@ public enum MoneyManagerImport {
     private static let prefix = "mm-"
 
     public static func plan(_ backup: MoneyManagerBackup, existing: Existing, timeZone: TimeZone = .bogota) -> ImportPlan {
-        var plan = ImportPlan()
+        var plan = ImportPlan(source: .moneyManager)
         let rows = backup.entries.compactMap { entry -> Row? in
             guard let row = Row(entry) else {
                 // Both sides of a transfer are one thing for the user.

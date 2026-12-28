@@ -18,7 +18,7 @@ public enum RecurrenceFrequency: String, Sendable, Hashable, Codable, CaseIterab
 }
 
 /// A movement that repeats. The first one is the movement the user entered on `start`.
-public struct RecurringRule: Sendable, Hashable, Identifiable {
+public struct RecurringRule: Sendable, Hashable, Codable, Identifiable {
     public var id: UUID
     public var amount: Money
     public var kind: TransactionKind
@@ -133,6 +133,17 @@ public enum Recurrence {
     public static func prefix(ruleID: UUID) -> String { anyPrefix + "\(ruleID.uuidString.lowercased()):" }
 
     fileprivate static let anyPrefix = "recurring:"
+
+    /// Day of the latest movement of a rule, from the external IDs of all movements.
+    static func lastDay(of ruleID: UUID, in externalIDs: some Sequence<String>) -> CalendarDay? {
+        let prefix = prefix(ruleID: ruleID)
+        return externalIDs.compactMap { id -> CalendarDay? in
+            guard id.hasPrefix(prefix) else { return nil }
+            let parts = id.dropFirst(prefix.count).split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3, Month(year: parts[0], month: parts[1]) != nil, (1...31).contains(parts[2]) else { return nil }
+            return CalendarDay(year: parts[0], month: parts[1], day: parts[2])
+        }.max()
+    }
 
     /// The rule with another frequency, counted from its latest scheduled date. Dates of the new
     /// frequency that already passed are skipped, so changing it never adds movements to the past.

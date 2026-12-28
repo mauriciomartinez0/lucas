@@ -6,7 +6,7 @@ import UIKit
 /// Ajustes (docs/design/SPEC.md §3.4).
 struct SettingsSheet: View {
     enum Route: Hashable {
-        case accounts, account(AccountID), categories, budgets, recurring, importData, privacy
+        case accounts, account(AccountID), categories, budgets, recurring, importExport, privacy
     }
 
     @Environment(AppModel.self) private var app
@@ -61,7 +61,7 @@ struct SettingsSheet: View {
                 case .categories: CategoriesView()
                 case .budgets: BudgetsView()
                 case .recurring: RecurringView()
-                case .importData: ImportView()
+                case .importExport: ImportExportView()
                 case .privacy: PrivacyView()
                 }
             }
@@ -115,8 +115,8 @@ struct SettingsSheet: View {
                 subtitle: activeRules
             )
             link(
-                .importData, emoji: "📥", title: "Traer datos de Money Manager",
-                subtitle: Text("Movimientos, cuentas y categorías")
+                .importExport, emoji: "📦", title: "Importar y exportar",
+                subtitle: Text("Guarda una copia o trae tus datos")
             )
             SettingsRow(
                 emoji: "🇨🇴", title: Text("Moneda"),
@@ -250,7 +250,7 @@ private struct PrivacyView: View {
                         "Tu voz también",
                         "Cuando dictas un movimiento, el iPhone convierte tu voz en texto sin internet. El audio no se guarda."
                     )
-                    block("Tú decides", "Puedes borrar todos tus datos cuando quieras desde Ajustes.")
+                    block("Tú decides", "Puedes guardar una copia de tus datos o borrarlos todos cuando quieras desde Ajustes.")
                 }
                 .padding(.horizontal, Theme.contentMargin)
                 .padding(.vertical, 12)

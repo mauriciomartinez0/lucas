@@ -207,7 +207,7 @@ jobs:
                 xcrun simctl ui "$UDID" appearance light
                 xcrun simctl ui "$UDID" content_size accessibility-large ;;
             esac
-            for screen in home-simple home-advanced search entry-new entry-edit voice voice-listening voice-review toast undo lists period settings accounts account account-new transfer import import-done categories budgets recurring onboarding; do
+            for screen in home-simple home-advanced search entry-new entry-edit voice voice-listening voice-review toast undo lists period settings accounts account account-new transfer import-export import import-done import-copy import-copy-done categories budgets recurring onboarding; do
               show "$screen"
               sleep 3
               xcrun simctl io "$UDID" screenshot "screenshots/$screen-$variant.png" 2> /dev/null

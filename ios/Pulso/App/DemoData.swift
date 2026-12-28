@@ -24,8 +24,11 @@ enum DemoData {
         case accounts, account
         case accountNew = "account-new"
         case transfer
+        case importExport = "import-export"
         case importPreview = "import"
         case importDone = "import-done"
+        case copyPreview = "import-copy"
+        case copyDone = "import-copy-done"
         case onboarding
     }
 
@@ -33,17 +36,25 @@ enum DemoData {
     static let screen = UserDefaults.standard.string(forKey: "demo").flatMap(Screen.init(rawValue:))
 
     /// Where the CI puts a made-up backup of Money Manager (.github/scripts/demo_backup.sql).
-    static let backupURL = URL.documentsDirectory.appending(path: "demo.mmbak")
+    private static let backupURL = URL.documentsDirectory.appending(path: "demo.mmbak")
+    /// The demo data, exported by the app itself.
+    private static let copyURL = URL.temporaryDirectory.appending(path: "demo.json")
+
+    /// What ImportExportView reads as soon as it appears.
+    static var fileToImport: URL? {
+        switch screen {
+        case .importPreview: backupURL
+        case .copyPreview: copyURL
+        default: nil
+        }
+    }
 
     /// The app's state for `screen`, over an in-memory store.
     static func makeApp(for screen: Screen, now: Date = .now) -> AppModel {
         setPreferences(for: screen)
         let app = AppModel()
         do {
-            let schema = SharedStore.schema
-            let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-            let container = try ModelContainer(for: schema, configurations: configuration)
-            try StoreSeeder.prepare(container.mainContext)
+            let container = try makeContainer()
             fill(container.mainContext, now: now)
             try container.mainContext.save()
             app.container = container
@@ -72,15 +83,57 @@ enum DemoData {
         // AccountsView opens the editors of the last two.
         case .accounts, .accountNew, .transfer: app.sheet = .settings(.accounts)
         case .account: app.sheet = .settings(.account(debit))
-        // ImportView reads the backup when it appears.
-        case .importPreview: app.sheet = .settings(.importData)
+        case .importExport, .importPreview: app.sheet = .settings(.importExport)
         case .importDone:
-            if let context = app.container?.mainContext, let plan = try? ImportActions.plan(for: backupURL, context: context),
-               ImportActions.apply(plan, context: context, app: app) {
+            if let context = app.container?.mainContext, let plan = try? ImportExportActions.plan(for: backupURL, context: context),
+               ImportExportActions.apply(plan, context: context, app: app) {
                 app.sheet = .settings(.accounts)
             }
+        case .copyPreview, .copyDone:
+            do {
+                try moveToEmptyStore(app, importing: screen == .copyDone)
+            } catch {
+                fatalError("Export and import: \(error)")
+            }
+            if screen == .copyPreview { app.sheet = .settings(.importExport) }
         }
         return app
+    }
+
+    private static func makeContainer() throws -> ModelContainer {
+        let schema = SharedStore.schema
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: schema, configurations: configuration)
+        try StoreSeeder.prepare(container.mainContext)
+        return container
+    }
+
+    /// Exports the demo data and starts with an empty store, as in a new iPhone. After importing, stops the app
+    /// unless everything is the same: the CI reports it as a crash.
+    private static func moveToEmptyStore(_ app: AppModel, importing: Bool) throws {
+        guard let old = app.container else { return }
+        // Something of the user's own in what every app has.
+        for record in try old.mainContext.fetch(FetchDescriptor<CategoryRecord>()) where record.id == DefaultCategories.educationID.rawValue {
+            record.name = "Universidad"
+            record.isHidden = true
+        }
+        let original = try ImportExportActions.backup(old.mainContext)
+        try original.fileData().write(to: copyURL)
+        let new = try makeContainer()
+        app.container = new
+        guard importing else { return }
+        let plan = try ImportExportActions.plan(for: copyURL, context: new.mainContext)
+        precondition(ImportExportActions.apply(plan, context: new.mainContext, app: app))
+        let copy = try ImportExportActions.backup(new.mainContext)
+        precondition(Set(copy.lists) == Set(original.lists))
+        precondition(Set(copy.accounts) == Set(original.accounts))
+        precondition(Set(copy.categories) == Set(original.categories))
+        precondition(Set(copy.transactions) == Set(original.transactions) && copy.transactions.count == original.transactions.count)
+        precondition(Set(copy.transfers) == Set(original.transfers))
+        precondition(Set(copy.budgets) == Set(original.budgets))
+        precondition(Set(copy.recurring) == Set(original.recurring))
+        let again = try ImportExportActions.plan(for: copyURL, context: new.mainContext)
+        precondition(again.isEmpty)
     }
 
     /// The banner of `screen`, if it is about one.

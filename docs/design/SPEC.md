@@ -115,8 +115,9 @@ White (`surface`), corner 36, `SheetHeader`. Rows: 55 circle, title 16 bold, sub
 - **Cuentas** (Ajustes, or a pill on Home): total on a `fill` card, one row per account with its balance, and "Pasar
   plata entre cuentas" from two accounts on. Each account's page has its balance, what entered and left this month and
   its movements and transfers by day.
-- **Traer datos** (Ajustes): pick a backup of Money Manager for iPhone (`.mmbak`) → summary of what comes and how the
-  accounts end up → "Traer todo".
+- **Importar y exportar** (Ajustes): two `fill` cards. "Importar" picks a copy made by the app (`.json`) or a backup of
+  Money Manager for iPhone (`.mmbak`) → summary of what comes and how the accounts end up → "Importar todo".
+  "Exportar" saves a copy of everything in Archivos.
 - **Categorías**, **Presupuestos**, **Recurrentes**: same row language; editing opens a second sheet.
 
 #### How balances work
@@ -133,7 +134,20 @@ White (`surface`), corner 36, `SheetHeader`. Rows: 55 circle, title 16 bold, sub
 
 #### How importing works
 
-- Everything is stored in one save. Bringing the same file again, or a newer one, adds only what is missing.
+The app recognizes the file by its contents, not by its name. Everything is stored in one save, and bringing the same
+file again, or a newer one, adds only what is missing.
+
+A copy made by the app:
+
+- It has movements, accounts, transfers, categories, lists, budgets and recurring rules, but no preferences. It is a JSON
+  file without encryption. Copies from earlier versions must always open.
+- In a new app the result is the same data. In one with data, what is already there stays as it is; movements deleted
+  after the copy come back.
+- Accounts, categories and lists with the same name are the same one. The default categories and Personal take the
+  copy's changes unless the user already changed them here.
+
+A backup of Money Manager:
+
 - A movement the app already had is completed, not repeated: same day and amount; for those that came from bank emails,
   also when the backup has the amount rounded to thousands. The bank's name for it stays in the note.
 - Categories with the same name are the same one, for expenses and income. Subcategories count as their parent.

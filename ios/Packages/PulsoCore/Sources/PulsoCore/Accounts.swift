@@ -19,7 +19,7 @@ public struct AccountID: RawRepresentable, Sendable, Hashable, Codable {
 }
 
 /// A place where the user keeps money: a debit card, a savings account, cash. Common to all lists.
-public struct Account: Sendable, Hashable, Identifiable {
+public struct Account: Sendable, Hashable, Codable, Identifiable {
     public static let maxNameLength = 24
     /// Emoji the editor suggests. The circles help to tell banks apart by color.
     public static let emoji = ["💳", "🏦", "🐷", "💵", "👛", "📱", "💰", "💼", "🏠", "✈️", "🟣", "🟡", "🔵", "🔴", "🟢", "⚫️"]
@@ -50,7 +50,7 @@ public struct Account: Sendable, Hashable, Identifiable {
 
 /// Money moved between two of the user's accounts. It is neither an expense nor income, so it is not a
 /// `Transaction` and never reaches the totals, bars or budgets.
-public struct AccountTransfer: Sendable, Hashable, Identifiable {
+public struct AccountTransfer: Sendable, Hashable, Codable, Identifiable {
     public var id: UUID
     /// Always positive.
     public var amount: Money

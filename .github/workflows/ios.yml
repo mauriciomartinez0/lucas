@@ -244,6 +244,9 @@ jobs:
             ref: 2a717897188202e9171fcdaf86bacdc8253ef970
           - version: "0.2.0"
             ref: 03e49afa50d94e14778266161ee3a78bef778767
+          # This same version, updated to the code that ios/scripts/xtool_build.py writes instead of the macros.
+          - version: the macros
+            expand: true
     env:
       BUNDLE_ID: com.mauromm.pulso
     steps:
@@ -252,8 +255,12 @@ jobs:
           path: new
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          ref: ${{ matrix.ref }}
+          ref: ${{ matrix.ref || github.sha }}
           path: old
+
+      - name: Replace the macros
+        if: ${{ matrix.expand }}
+        run: python3 new/ios/scripts/xtool_build.py --expand
 
       - name: Build both versions
         run: |
@@ -276,10 +283,17 @@ jobs:
             sleep 15
           }
           query() { sqlite3 "$STORE" "$1"; }
+          # One hash per stored type: equal hashes mean that both versions define the same data.
+          model() {
+            query "SELECT hex(Z_PLIST) FROM Z_METADATA" | python3 -c 'import plistlib, sys
+          for name, value in sorted(plistlib.loads(bytes.fromhex(sys.stdin.read()))["NSStoreModelVersionHashes"].items()):
+              print(name, value.hex())'
+          }
           run old
           STORE="$(find "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers" -name Pulso.store | head -1)"
           test -n "$STORE" || { echo "::error::The previous version created no store"; exit 1; }
           before="$(query 'SELECT count(*) FROM ZCATEGORYRECORD')"
+          model > old.txt
           # A movement as the previous version stored it.
           xcrun simctl terminate "$UDID" "$BUNDLE_ID"
           query "INSERT INTO ZTRANSACTIONRECORD (Z_PK, Z_ENT, Z_OPT, ZID, ZAMOUNTMINOR, ZCURRENCYCODE, ZKINDRAW, ZDATE,
@@ -297,11 +311,20 @@ jobs:
           echo "Categories before: $before, restyled: $after; lists: $lists"
           test "$before" -gt 0 && test "$before" = "$after" && test "$lists" = 1 && test "$movements" = 1 \
             || { echo "::error::The store was not migrated"; exit 1; }
+          if [ "${{ matrix.expand }}" = true ]; then
+            model | tee new.txt
+            test -s new.txt && diff old.txt new.txt || { echo "::error::The macros define other data"; exit 1; }
+            # Exports the demo data, imports it into an empty store and closes the app if anything differs.
+            xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" -demo import-copy-done
+            sleep 10
+            xcrun simctl spawn "$UDID" launchctl list | grep -q "UIKitApplication:$BUNDLE_ID" \
+              || { echo "::error::The app closed while saving and reading"; exit 1; }
+          fi
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
-          name: migrated-store-${{ matrix.ref }}
+          name: migrated-store-${{ matrix.ref || 'macros' }}
           path: migrated.png
           if-no-files-found: ignore
           retention-days: 7

@@ -1,18 +1,34 @@
 # Instalar Lucas en el iPhone (desde Linux)
 
-La app se compila en GitHub Actions (macOS + Xcode) y se instala desde Linux con
+La app se compila en tu computador o en GitHub Actions (macOS + Xcode), y se instala desde Linux con
 [xtool](https://github.com/xtool-org/xtool), que la firma con tu cuenta gratuita de Apple (ver ADR-0002).
 
 ## Requisitos
 
-- `gh` autenticado y `xtool` con sesión iniciada (`xtool auth`).
-- **xtool 2.0.0-beta.2 o superior.** La 1.24.0 quita el App Group en cuentas gratuitas
-  (lo marca como capacidad de pago) y el widget no ve los datos. La beta está en
-  `~/.local/share/xtool-beta/xtool`.
+- **xtool 1.26.0**, con el SDK de iOS (`xtool sdk`) y sesión iniciada (`xtool auth`). La 1.24.0 quita el App Group en
+  cuentas gratuitas (lo marca como capacidad de pago) y el widget no ve los datos.
+- Para instalar, `~/.local/bin/xtool-fix`: es xtool con un arreglo, porque Apple rechaza la versión original desde el
+  26 de diciembre de 2026.
+- `gh` autenticado, solo para usar los builds de GitHub.
 - iPhone conectado por USB, desbloqueado y con "Confiar en este computador" aceptado.
 - Modo de desarrollador activado en el iPhone (Ajustes → Privacidad y seguridad → Modo de desarrollador).
 
-## 1. Descargar el IPA del último build verde
+## 1. Compilar
+
+### En tu computador
+
+```bash
+cd ~/projects/Pulso
+python3 ios/scripts/xtool_build.py     # deja Lucas-<versión>.ipa en la carpeta actual
+```
+
+Tarda poco más de un minuto la primera vez y unos segundos las siguientes. El script escribe el código que en un Mac
+generan los macros de SwiftData y luego usa `xtool dev build`. Si cambias el ícono o los colores de un `.xcassets`,
+compila una vez en GitHub y ejecuta `python3 ios/scripts/xtool_build.py --take-assets Pulso.ipa`.
+
+En Linux no hay simulador: las capturas y la prueba con datos de versiones anteriores solo se hacen en GitHub.
+
+### En GitHub
 
 ```bash
 cd ~/projects/Pulso
@@ -28,12 +44,12 @@ y un pull request de otra persona también genera un IPA. Para probar otra rama 
 ## 2. Instalar
 
 ```bash
-~/.local/share/xtool-beta/xtool install --usb Pulso.ipa
+~/.local/bin/xtool-fix install --usb Lucas-<versión>.ipa     # o Pulso.ipa, el de GitHub
 ```
 
 xtool cambia los identificadores a `XTL-<id>.com.mauromm.pulso` (y el App Group a
 `group.XTL-<id>.com.mauromm.pulso`); la app lo deriva sola en tiempo de ejecución (ADR-0005).
-Con la cuenta gratuita la instalación vence a los **7 días**: repite el `xtool install` para renovarla.
+Con la cuenta gratuita la instalación vence a los **7 días**: repite el `xtool-fix install` para renovarla.
 
 Si la primera instalación falla con *"An Application Group with Identifier ... is not available"*,
 vuelve a ejecutarla: la app y el widget crean el grupo a la vez y la segunda petición choca.

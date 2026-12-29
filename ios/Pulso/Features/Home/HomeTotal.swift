@@ -1,7 +1,8 @@
 import PulsoCore
 import SwiftUI
 
-/// The large number, with the budget line above and the expenses/income switch below in advanced mode.
+/// The large number under a caption that says what it counts, with the budget line above and the
+/// expenses/income switch below in advanced mode.
 struct HomeTotal: View {
     let content: HomeContent
     @Binding var kind: TransactionKind
@@ -25,10 +26,15 @@ struct HomeTotal: View {
             if let budget {
                 budgetLine(budget)
                     .padding(.top, isOtherMonth ? 0 : 16)
-                    .padding(.bottom, -3)
             }
+            Text(verbatim: caption)
+                .font(Theme.caption)
+                .foregroundStyle(Theme.inkSecondary)
+                .multilineTextAlignment(.center)
+                .padding(.top, budget != nil ? 5 : isOtherMonth ? 0 : 16)
+                .padding(.bottom, -3)
+                .accessibilityHidden(true)  // part of the total's label
             total
-                .padding(.top, budget == nil && !isOtherMonth ? 12 : 0)
             if content.isAdvanced && !content.isSearching {
                 HomeKindSwitch(spent: content.spent, income: content.income, selection: $kind)
                     .padding(.top, 3)
@@ -53,7 +59,7 @@ struct HomeTotal: View {
                 .animation(reduceMotion ? nil : .spring(duration: 0.45), value: amount)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: spokenTotal))
+        .accessibilityLabel(Text(verbatim: caption + ", " + MoneyFormatter.spokenString(amount)))
         .accessibilityAddTraits(.isHeader)
     }
 
@@ -69,17 +75,17 @@ struct HomeTotal: View {
         return number + symbol
     }
 
-    private var spokenTotal: String {
-        let spoken = MoneyFormatter.spokenString(amount)
+    /// What the number counts: without it, the month's spend could be taken for the money left.
+    private var caption: String {
         if content.isFiltering {
             return content.isAdvanced
-                ? String(localized: "Balance de los resultados, \(spoken)")
-                : String(localized: "Total de los resultados, \(spoken)")
+                ? String(localized: "Balance de los resultados")
+                : String(localized: "Gastado en los resultados")
         }
-        let month = SpanishDates.monthYear(content.month).lowercased()
+        let month = SpanishDates.monthName(content.month.month)
         return content.isAdvanced
-            ? String(localized: "Balance de \(month), \(spoken)")
-            : String(localized: "Gastado en \(month), \(spoken)")
+            ? String(localized: "Balance de \(month)")
+            : String(localized: "Gastado en \(month)")
     }
 
     // MARK: Captions

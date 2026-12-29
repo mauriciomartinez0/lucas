@@ -1,17 +1,33 @@
 import PulsoCore
 import SwiftUI
 
-/// White pills under the total with the balance of each account.
+/// White pills under the total with the balance of each account, and what they add up to.
 struct HomeAccounts: View {
     let balances: [AccountBalance]
     let open: (AccountID) -> Void
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            pills
-            ScrollView(.horizontal, showsIndicators: false) { pills }
-                .scrollClipDisabled()
+        VStack(spacing: 0) {
+            // With a single account its pill already says it.
+            if balances.count > 1 { total(AccountLedger.total(balances)) }
+            ViewThatFits(in: .horizontal) {
+                pills
+                ScrollView(.horizontal, showsIndicators: false) { pills }
+                    .scrollClipDisabled()
+            }
         }
+    }
+
+    private func total(_ amount: Money) -> some View {
+        let number = Text(verbatim: MoneyFormatter.spacedString(amount))
+            .font(Theme.captionBold)
+            .foregroundStyle(amount.isNegative ? Theme.negativeText : Theme.ink)
+        return Text("Tienes \(number) en tus cuentas")
+            .font(Theme.caption)
+            .foregroundStyle(Theme.inkSecondary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, Theme.margin)
+            .accessibilityLabel(Text("Tienes \(MoneyFormatter.spokenString(amount)) en tus cuentas"))
     }
 
     private var pills: some View {

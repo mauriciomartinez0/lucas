@@ -48,15 +48,17 @@ Full-height sheets use `Theme.fullSheet`: the home screen stays dimmed behind th
 - Header (margin 16, 13 below the safe area): list pill, height 44, "Personal ⌄" 16 bold; on the right the
   calendar and settings circles (44), 8 apart. It stays in place while the content scrolls and fades under it.
 - Total, centered: 49 extra bold; `$` 30 light, secondary color, on the baseline, 2 after the number. It shrinks
-  to fit one line.
+  to fit one line. Right above it, 12.5 secondary, what it counts: "Gastado en diciembre", "Balance de diciembre"
+  (Avanzado) or, while searching, "Gastado en los resultados".
   - Simple: month's spend.
-  - Avanzado: balance with a 20 badge (green plus / coral minus) before it, shown as a magnitude. Above it, 12.5:
+  - Avanzado: balance with a 20 badge (green plus / coral minus) before it, shown as a magnitude. Above its caption, 12.5:
     "**$ 218.650** sobre presupuesto" (amount in `negativeText`) or "**$ 40.000** por gastar". Below it, the
     segmented pill (height 45, surface, shadow, inner padding 4): expenses and income, each with a 12 badge and
     16 bold amount; the selected one sits on `fill`.
 - Accounts, only if there are any: under the total, a row of white pills (height 32, scroll sideways when they don't
-  fit) with emoji, name 12.5 and balance 12.5 bold. Tap opens the account. With two or more, the caption of each
-  movement also names its account: "Restaurantes · Nu".
+  fit) with emoji, name 12.5 and balance 12.5 bold. Tap opens the account. With two or more, a line above them adds
+  them up, "Tienes **$ 1.500.000** en tus cuentas", and the caption of each movement also names its account:
+  "Restaurantes · Nu".
 - Bars (scroll sideways, content margin 20): width 80, gap 12, continuous corners 20, tallest 306, bottom aligned.
   From the bottom (16 inset): percentage 12.5 secondary (only with a budget), amount 14 bold, emoji 22.
   Shorter than 90: emoji and amount in one row, no percentage. Minimum height 47.

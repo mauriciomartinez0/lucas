@@ -94,7 +94,8 @@ def expand_query(match):
     name, model = match["name"], match["model"]
     lines = "\n" * match[0].count("\n")
     return (
-        f"{match['indent']}private var _{name}: SwiftData.Query<{model}, [{model}]> = Query{match['arguments'] or '()'}"
+        # Not private: before Swift 6.4 that would make the view's automatic initializer private too.
+        f"{match['indent']}var _{name}: SwiftData.Query<{model}, [{model}]> = Query{match['arguments'] or '()'}"
         f"; private var {name}: [{model}] {{ _{name}.wrappedValue }}{lines}"
     )
 

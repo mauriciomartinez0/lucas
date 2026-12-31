@@ -51,7 +51,16 @@ public enum SpanishDates {
         return text
     }
 
-    /// "5/07/26": the date pill of the home list.
+    /// The date pill of the home list: "miércoles 30/12/26" in `today`'s week, which starts on Monday, and
+    /// "5/07/26" in any other.
+    public static func dayPill(_ day: CalendarDay, today: CalendarDay, timeZone: TimeZone = .bogota) -> String {
+        let weekday = Calendar.gregorian(timeZone).component(.weekday, from: today.start(in: timeZone))
+        let monday = today.adding(days: -((weekday + 5) % 7), timeZone: timeZone)
+        guard (monday...monday.adding(days: 6, timeZone: timeZone)).contains(day) else { return numericDay(day) }
+        return weekdayName(day, timeZone: timeZone) + " " + numericDay(day)
+    }
+
+    /// "5/07/26".
     public static func numericDay(_ day: CalendarDay) -> String {
         func twoDigits(_ value: Int) -> String { value < 10 ? "0\(value)" : "\(value)" }
         return "\(day.day)/" + twoDigits(day.month) + "/" + twoDigits(day.year % 100)

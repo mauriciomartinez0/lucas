@@ -7,7 +7,11 @@ struct HomeMovements: View {
     let edit: (UUID) -> Void
     let delete: (UUID) -> Void
 
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
+        // Read so the days are named again when the app comes back, maybe on another day.
+        let _ = scenePhase
         let today = CalendarDay(containing: .now)
         LazyVStack(spacing: 0) {
             ForEach(content.groups, id: \.day) { group in
@@ -25,7 +29,7 @@ struct HomeMovements: View {
 
     private func dayHeader(_ group: DayGroup, today: CalendarDay) -> some View {
         let total = content.isAdvanced ? group.income.saturatingSubtracting(group.spent) : group.spent
-        let day = pill(SpanishDates.numericDay(group.day))
+        let day = pill(SpanishDates.dayPill(group.day, today: today))
         let amount = pill(MoneyFormatter.spacedString(total))
         return ViewThatFits(in: .horizontal) {
             HStack {
@@ -52,6 +56,7 @@ struct HomeMovements: View {
             .font(Theme.caption)
             .foregroundStyle(Theme.inkSecondary)
             .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .padding(.horizontal, 8)
             .frame(minHeight: 22)
             .background(FloatingSurface(Capsule()))

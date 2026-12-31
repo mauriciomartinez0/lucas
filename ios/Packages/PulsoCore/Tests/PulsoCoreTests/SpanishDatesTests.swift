@@ -55,4 +55,26 @@ struct SpanishDatesTests {
         #expect(SpanishDates.numericDay(CalendarDay(containing: bogota(2009, 12, 25))) == "25/12/09")
         #expect(SpanishDates.mediumDay(CalendarDay(containing: bogota(2026, 12, 25))) == "25 dic 2026")
     }
+
+    @Test func dayPillNamesTheDaysOfThisWeek() {
+        func pill(_ day: Date, today: Date) -> String {
+            SpanishDates.dayPill(CalendarDay(containing: day), today: CalendarDay(containing: today))
+        }
+        // Thursday; its week goes from Monday 28 to Sunday 3 January.
+        let thursday = bogota(2026, 12, 31, 18, 30)
+        #expect(pill(bogota(2026, 12, 31), today: thursday) == "jueves 31/12/26")
+        #expect(pill(bogota(2026, 12, 30), today: thursday) == "miércoles 30/12/26")
+        #expect(pill(bogota(2026, 12, 28), today: thursday) == "lunes 28/12/26")
+        #expect(pill(bogota(2026, 12, 27), today: thursday) == "27/12/26")
+        #expect(pill(bogota(2027, 1, 3), today: thursday) == "domingo 3/01/27")
+        #expect(pill(bogota(2027, 1, 4), today: thursday) == "4/01/27")
+        #expect(pill(bogota(2025, 12, 30), today: thursday) == "30/12/25")
+
+        // Sunday still belongs to the week that ends; Monday starts another.
+        let sunday = bogota(2027, 1, 3, 23, 59)
+        #expect(pill(bogota(2026, 12, 28), today: sunday) == "lunes 28/12/26")
+        let monday = bogota(2027, 1, 4, 0, 1)
+        #expect(pill(bogota(2027, 1, 4), today: monday) == "lunes 4/01/27")
+        #expect(pill(bogota(2027, 1, 3), today: monday) == "3/01/27")
+    }
 }

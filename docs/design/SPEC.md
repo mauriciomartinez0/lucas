@@ -37,7 +37,8 @@ Category tints are pastel, the same in both appearances, with `inkOnTint` text. 
 Mercado 🥑, Restaurantes 🍔, Transporte 🚗, Hogar 🏠, Servicios 💡, Salud 💊, Entretenimiento 🎮, Compras 🛍️,
 Educación 📚, Transferencias 💸, Otros 📦.
 
-Money: hero `3.646.350` + small light `$`; rows `$ 70.000`; bars `1,16M`, `829k`, `950`. Dates in pills: `5/07/26`.
+Money: hero `3.646.350` + small light `$`; rows `$ 70.000`; bars `1,16M`, `829k`, `950`. Dates in pills: `5/07/26`, or
+`miércoles 30/12/26` in the current week (Monday to Sunday).
 
 ## 3. Screens
 

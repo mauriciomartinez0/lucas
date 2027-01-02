@@ -82,6 +82,18 @@ public enum Recurrence {
         date(of: rule, index: nextIndex(of: rule, timeZone: timeZone), timeZone: timeZone)
     }
 
+    /// Days of the next movements the app will create, in order: at least one, and then those up to `end`.
+    public static func upcomingDays(of rule: RecurringRule, through end: Date, timeZone: TimeZone = .bogota) -> [CalendarDay] {
+        let first = nextIndex(of: rule, timeZone: timeZone)
+        var days = [CalendarDay(containing: date(of: rule, index: first, timeZone: timeZone), timeZone: timeZone)]
+        for index in (first + 1)..<(first + maxBatch) {
+            let date = date(of: rule, index: index, timeZone: timeZone)
+            guard date <= end else { break }
+            days.append(CalendarDay(containing: date, timeZone: timeZone))
+        }
+        return days
+    }
+
     private static func nextIndex(of rule: RecurringRule, timeZone: TimeZone) -> Int {
         let longestPeriod: Double = switch rule.frequency {
         case .weekly: 7

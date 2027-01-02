@@ -1,7 +1,7 @@
 // Single source of truth for the app's name and versions. Texts in the app read the name from here
 // (Brand.name); bundle IDs, the App Group and the pulso:// scheme do not depend on it.
 APP_NAME = Lucas
-MARKETING_VERSION = 0.4.1
+MARKETING_VERSION = 0.5.0
 CURRENT_PROJECT_VERSION = 1
 
 SWIFT_VERSION = 6.0

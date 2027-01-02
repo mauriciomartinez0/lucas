@@ -25,6 +25,8 @@ targets:
       - Shared
     dependencies:
       - package: PulsoCore
+      - package: PulsoCore
+        product: BitacoraLink
       - target: PulsoWidget
     info:
       path: Generated/Pulso-Info.plist

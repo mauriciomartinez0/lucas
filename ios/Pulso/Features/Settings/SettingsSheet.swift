@@ -1,3 +1,4 @@
+import BitacoraLink
 import PulsoCore
 import SwiftData
 import SwiftUI
@@ -6,7 +7,7 @@ import UIKit
 /// Ajustes (docs/design/SPEC.md §3.4).
 struct SettingsSheet: View {
     enum Route: Hashable {
-        case accounts, account(AccountID), categories, budgets, recurring, importExport, privacy
+        case accounts, account(AccountID), categories, budgets, recurring, importExport, bitacora, privacy
     }
 
     @Environment(AppModel.self) private var app
@@ -62,6 +63,7 @@ struct SettingsSheet: View {
                 case .budgets: BudgetsView()
                 case .recurring: RecurringView()
                 case .importExport: ImportExportView()
+                case .bitacora: BitacoraView()
                 case .privacy: PrivacyView()
                 }
             }
@@ -118,6 +120,10 @@ struct SettingsSheet: View {
                 .importExport, emoji: "📦", title: "Importar y exportar",
                 subtitle: Text("Guarda una copia o trae tus datos")
             )
+            link(
+                .bitacora, emoji: "📓", title: "Bitácora",
+                subtitle: Text(verbatim: LinkTexts.status(app.link.status, lastSyncAt: app.link.lastSyncAt))
+            )
             SettingsRow(
                 emoji: "🇨🇴", title: Text("Moneda"),
                 subtitle: Text("Peso colombiano (COP), la única por ahora")
@@ -155,6 +161,7 @@ struct SettingsSheet: View {
             Button("Cancelar", role: .cancel) {}
         } message: {
             Text("Se eliminan de este iPhone todos tus movimientos, cuentas, listas, presupuestos, recurrentes y categorías propias. No se puede deshacer.")
+                + (app.link.status == .signedOut ? Text(verbatim: "") : Text(" También se cierra la conexión con Bitácora, que conserva lo que ya tiene."))
         }
         .alert("Confirma que quieres borrar todo", isPresented: $isTypingConfirmation) {
             TextField("BORRAR", text: $confirmationText)
@@ -244,10 +251,14 @@ private struct PrivacyView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     block(
                         "Se quedan en tu iPhone",
-                        "No necesitas registrarte y la app no envía tus movimientos a ningún servidor. Si usas la copia de seguridad de iCloud, Apple los incluye en ella."
+                        "No necesitas registrarte. Si usas la copia de seguridad de iCloud, Apple los incluye en ella."
                     )
                     block(
-                        "Tu voz también",
+                        "Solo salen si conectas Bitácora",
+                        "Es opcional. Entonces la lista Personal, las categorías, los recurrentes y el saldo de tus cuentas se guardan también en tu cuenta de Bitácora, en internet. Las demás listas no salen de aquí."
+                    )
+                    block(
+                        "Tu voz tampoco sale",
                         "Cuando dictas un movimiento, el iPhone convierte tu voz en texto sin internet. El audio no se guarda."
                     )
                     block("Tú decides", "Puedes guardar una copia de tus datos o borrarlos todos cuando quieras desde Ajustes.")

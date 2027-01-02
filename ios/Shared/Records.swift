@@ -327,6 +327,52 @@ final class TransferRecord {
     }
 }
 
+// MARK: - Connection with Bitácora
+
+// BitacoraLink works on `Link` and `LinkState`; only the app, not the widget, reads these two.
+
+/// What is known about one record of the server. It lives in the same store as the movements, so both are always
+/// saved, restored and erased together.
+@Model
+final class LinkRecord {
+    /// "expenses|<remote ID>"
+    @Attribute(.unique) var key: String
+    var tableRaw: String
+    var remoteID: String
+    var localID: String?
+    var hlc: String
+    /// Deleted on the server. SwiftData has its own `isDeleted`.
+    var isGone: Bool
+    /// JSON.
+    var content: Data
+    var base: Data?
+
+    init(key: String, tableRaw: String, remoteID: String, localID: String?, hlc: String, isGone: Bool, content: Data, base: Data?) {
+        self.key = key
+        self.tableRaw = tableRaw
+        self.remoteID = remoteID
+        self.localID = localID
+        self.hlc = hlc
+        self.isGone = isGone
+        self.content = content
+        self.base = base
+    }
+}
+
+/// The account this app is connected to. At most one.
+@Model
+final class LinkStateRecord {
+    @Attribute(.unique) var userID: String
+    var device: String
+    var cursor: String?
+    var lastSyncAt: Date?
+
+    init(userID: String, device: String) {
+        self.userID = userID
+        self.device = device
+    }
+}
+
 // MARK: - Column formats
 
 enum StoredTags {

@@ -177,7 +177,11 @@ let package = Package(
     targets: [
         // On Linux, #Predicate writes code for this module; iOS has the same things in Foundation.
         .target(name: "FoundationEssentials"),
-        .target(name: "Pulso", dependencies: ["PulsoCore", "FoundationEssentials"], swiftSettings: settings),
+        .target(
+            name: "Pulso",
+            dependencies: ["PulsoCore", .product(name: "BitacoraLink", package: "PulsoCore"), "FoundationEssentials"],
+            swiftSettings: settings
+        ),
         .target(
             name: "PulsoWidget", dependencies: ["PulsoCore", "FoundationEssentials"], swiftSettings: settings,
             // iOS starts an extension in its own code and looks for "main" later: without this the linker drops it all.

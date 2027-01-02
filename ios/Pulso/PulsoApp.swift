@@ -99,7 +99,20 @@ struct RootView: View {
             .sensoryFeedback(trigger: app.haptic) { _, new in new?.feedback }
             .onOpenURL { app.handle(url: $0) }
             .onChange(of: scenePhase, initial: true) { _, phase in
-                if phase == .active { StoreActions.createDueRecurring(context: context) }
+                switch phase {
+                case .active:
+                    StoreActions.createDueRecurring(context: context)
+                    #if DEBUG
+                    if DemoData.screen != nil { break }
+                    #endif
+                    app.link.start()
+                case .background: app.link.stop()
+                default: break
+                }
+            }
+            // Nothing that arrives is stored while a movement is being written; now it can be.
+            .onChange(of: app.sheet == nil && !app.isVoicePresented) { _, isFree in
+                if isFree { app.link.appDidSave() }
             }
             .onAppear {
                 if !hasSeenOnboarding { app.isOnboardingPresented = true }

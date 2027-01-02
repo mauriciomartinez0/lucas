@@ -512,6 +512,8 @@ struct EntrySheet: View {
         value.accountID = draft.accountID
         value.status = .confirmed
         record.apply(value, now: .now)
+        // Bitácora may have deleted it while it was open here; what the user just saved counts.
+        record.deletedAt = nil
         if let frequency {
             // The movement becomes the first one of a new rule.
             let rule = RecurringRule(

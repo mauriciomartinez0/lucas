@@ -1,3 +1,4 @@
+import BitacoraLink
 import Observation
 import PulsoCore
 import SwiftData
@@ -50,7 +51,12 @@ final class AppModel {
 
     /// The store the UI reads; `nil` when it can't be opened. Replaced after "Borrar todos los
     /// datos"; views are rebuilt for it.
-    var container: ModelContainer? = try? SharedStore.container()
+    var container: ModelContainer? = try? SharedStore.container() {
+        didSet { if container !== oldValue { connectStore() } }
+    }
+    /// The optional connection with Bitácora.
+    let link = LinkService()
+    @ObservationIgnored private var linkStorage: LinkStorage?
     var sheet: Sheet?
     var isVoicePresented = false
     /// What opens when the voice screen finishes closing.
@@ -67,6 +73,18 @@ final class AppModel {
     var listID: ListID = UserDefaults.standard.string(forKey: Preferences.listIDKey)
         .map(ListID.init(rawValue:)) ?? .personal {
         didSet { UserDefaults.standard.set(listID.rawValue, forKey: Preferences.listIDKey) }
+    }
+
+    init() {
+        connectStore()
+        link.isBusy = { [weak self] in self?.isEnteringMovement ?? false }
+        link.didChangeApp = { WidgetCenter.shared.reloadAllTimelines() }
+    }
+
+    private func connectStore() {
+        linkStorage?.close()
+        linkStorage = container.map(LinkStorage.init)
+        link.store = linkStorage
     }
 
     func reopenStore() {
@@ -188,6 +206,7 @@ enum StoreActions {
         do {
             try context.save()
             WidgetCenter.shared.reloadAllTimelines()
+            app?.link.appDidSave()
             return true
         } catch {
             context.rollback()
@@ -301,6 +320,8 @@ enum StoreActions {
         defer { WidgetCenter.shared.reloadAllTimelines() }
         do {
             app.container = try SharedStore.eraseAllData()
+            // Bitácora keeps what it has. Connecting again is another first connection.
+            Task { await app.link.signOut() }
             app.listID = .personal
             app.month = Month(containing: .now)
             return true

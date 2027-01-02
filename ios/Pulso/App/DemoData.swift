@@ -25,6 +25,7 @@ enum DemoData {
         case accountNew = "account-new"
         case transfer
         case importExport = "import-export"
+        case bitacora
         case importPreview = "import"
         case importDone = "import-done"
         case copyPreview = "import-copy"
@@ -84,6 +85,7 @@ enum DemoData {
         case .accounts, .accountNew, .transfer: app.sheet = .settings(.accounts)
         case .account: app.sheet = .settings(.account(debit))
         case .importExport, .importPreview: app.sheet = .settings(.importExport)
+        case .bitacora: app.sheet = .settings(.bitacora)
         case .importDone:
             if let context = app.container?.mainContext, let plan = try? ImportExportActions.plan(for: backupURL, context: context),
                ImportExportActions.apply(plan, context: context, app: app) {

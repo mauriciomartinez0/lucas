@@ -1,6 +1,6 @@
 # ADR-0008: Authentication with an email one-time code (free Apple account)
 
-Status: accepted
+Status: superseded by ADR-0012 (2027-01-01); never built here
 
 **Context.** Sign in with Apple requires the paid Apple Developer Program; the user has a free account.
 Passkeys also need Associated Domains (paid). Auth is only needed for sync/backup; the app works without an account.

@@ -207,7 +207,7 @@ jobs:
                 xcrun simctl ui "$UDID" appearance light
                 xcrun simctl ui "$UDID" content_size accessibility-large ;;
             esac
-            for screen in home-simple home-advanced search entry-new entry-edit voice voice-listening voice-review toast undo lists period settings accounts account account-new transfer import-export import import-done import-copy import-copy-done categories budgets recurring onboarding; do
+            for screen in home-simple home-advanced search entry-new entry-edit voice voice-listening voice-review toast undo lists period settings accounts account account-new transfer import-export import import-done import-copy import-copy-done bitacora categories budgets recurring onboarding; do
               show "$screen"
               sleep 3
               xcrun simctl io "$UDID" screenshot "screenshots/$screen-$variant.png" 2> /dev/null
@@ -244,6 +244,8 @@ jobs:
             ref: 2a717897188202e9171fcdaf86bacdc8253ef970
           - version: "0.2.0"
             ref: 03e49afa50d94e14778266161ee3a78bef778767
+          - version: "0.4.1"
+            ref: dc88579aedefcbf501c46f9052c1f97515a3e055
           # This same version, updated to the code that ios/scripts/xtool_build.py writes instead of the macros.
           - version: the macros
             expand: true

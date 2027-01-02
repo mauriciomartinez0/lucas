@@ -121,6 +121,9 @@ White (`surface`), corner 36, `SheetHeader`. Rows: 55 circle, title 16 bold, sub
 - **Importar y exportar** (Ajustes): two `fill` cards. "Importar" picks a copy made by the app (`.json`) or a backup of
   Money Manager for iPhone (`.mmbak`) → summary of what comes and how the accounts end up → "Importar todo".
   "Exportar" saves a copy of everything in Archivos.
+- **Bitácora** (Ajustes, optional): sign in → summary of the first connection (what goes, what comes, possible duplicates
+  with a switch each, categories to join) → "Conectar". Then the state of the sync in one line, "Sincronizar ahora" and
+  "Cerrar sesión".
 - **Categorías**, **Presupuestos**, **Recurrentes**: same row language; editing opens a second sheet.
 
 #### How balances work

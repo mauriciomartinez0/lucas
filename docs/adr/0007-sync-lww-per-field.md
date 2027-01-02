@@ -1,6 +1,6 @@
 # ADR-0007: Sync with per-field last-write-wins
 
-Status: accepted
+Status: superseded by ADR-0012 (2027-01-01); never built here
 
 **Decision.** Each syncable record carries `updatedAt` per field (stored as a JSON map) plus `deletedAt` tombstones.
 `/v1/sync` push sends changes since the last server cursor; pull returns changes since the client cursor. Conflicts
